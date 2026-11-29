@@ -374,7 +374,7 @@ export default function Participer() {
               <div className="mt-10 flex items-center gap-4 text-white/42">
                 <ColorLine color={activeColor} tick={colorTick} slotIndex={1} className="w-14" />
                 <p className="text-[11px] md:text-xs uppercase tracking-[0.22em]">
-                  Film · Don · Partage
+                  
                 </p>
               </div>
             </div>
@@ -500,7 +500,7 @@ export default function Participer() {
                   </form>
 
                   <p className="mt-6 max-w-2xl text-sm leading-relaxed text-white/55">
-                    En envoyant ce formulaire, vous acceptez d’être recontacté
+                    En envoyant ce formulaire, vous acceptez d’être recontacté.e
                     pour échanger autour du film et de sa diffusion éventuelle.
                   </p>
                 </FramedBlock>
@@ -530,8 +530,7 @@ export default function Participer() {
 
                   <div className="mt-6 max-w-2xl space-y-5 text-base md:text-lg leading-relaxed text-white/68">
                     <p>
-                      Les films restent accessibles gratuitement. Le don n’est
-                      jamais obligatoire.
+                      Les films restent accessibles gratuitement.
                     </p>
                     <p>
                       Il permet de faire tenir la plateforme, et quand c’est

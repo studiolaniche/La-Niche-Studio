@@ -128,7 +128,7 @@ export default function Catalogue() {
 
       <div className="mb-6 md:mb-8">
         <p className="mb-2 text-xs uppercase tracking-[0.3em] text-white/45 md:hidden">
-          Explorer
+          
         </p>
 
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -138,8 +138,6 @@ export default function Catalogue() {
             </h2>
 
             <p className="mt-3 text-sm text-white/55 md:hidden">
-              {filtered.length} film{filtered.length > 1 ? "s" : ""} disponible
-              {filtered.length > 1 ? "s" : ""}
             </p>
           </div>
 
