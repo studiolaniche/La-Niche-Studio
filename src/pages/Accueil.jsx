@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 
@@ -638,13 +638,13 @@ function MobileHome({ films, editos }) {
   );
 }
 
-function DesktopTile({ item, index }) {
+function DesktopTile({ item, index, fixedColor }) {
   if (item.type === "title") {
     return (
       <div
-        className="flex items-center justify-center overflow-hidden p-6"
+        className="flex items-center justify-center overflow-hidden p-6 transition-colors duration-500 motion-reduce:transition-none"
         style={{
-          backgroundColor: COLORS[index % COLORS.length],
+          backgroundColor: fixedColor || COLORS[index % COLORS.length],
         }}
       >
         <p className="text-center text-6xl font-black uppercase leading-none tracking-tight lg:text-8xl">
@@ -657,9 +657,9 @@ function DesktopTile({ item, index }) {
   if (item.type === "intro") {
     return (
       <div
-        className="flex flex-col items-center justify-center p-6 text-center"
+        className="flex flex-col items-center justify-center p-6 text-center transition-colors duration-500 motion-reduce:transition-none"
         style={{
-          backgroundColor: COLORS[index % COLORS.length],
+          backgroundColor: fixedColor || COLORS[index % COLORS.length],
         }}
       >
         <p className="max-w-sm text-xl font-light leading-snug lg:text-2xl">
@@ -683,6 +683,29 @@ function DesktopTile({ item, index }) {
         </div>
       </div>
     );
+  }
+
+  if (item.type === "edito") {
+    const edito = item.edito;
+    const content = (
+      <>
+        {edito.image_url && (
+          <img src={edito.image_url} alt="" className="absolute inset-0 h-full w-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+        )}
+        {edito.image_url && <div className="absolute inset-0 bg-gradient-to-t from-black/90 to-black/35" />}
+        <div className="relative z-10 flex h-full min-h-0 flex-col justify-between gap-2 p-4 lg:p-6" style={{ color: edito.image_url ? "#fff" : item.theme.textColor }}>
+          <span className="absolute left-3 top-3 rounded-full bg-[#9333EA] px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-white">Édito</span>
+          <div className="h-5 shrink-0" aria-hidden="true" />
+          <div className="min-h-0 overflow-auto">
+            <h2 className="break-words text-xl font-black leading-tight tracking-tight lg:text-3xl">{edito.titre}</h2>
+            {edito.texte && <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed lg:text-sm">{edito.texte}</p>}
+          </div>
+          {edito.url && edito.url !== "#" && <span className="text-xs font-bold uppercase">Découvrir ↗</span>}
+        </div>
+      </>
+    );
+    const props = { className: "relative block h-full min-h-0 overflow-hidden", style: { backgroundColor: item.theme.backgroundColor } };
+    return edito.url && edito.url !== "#" ? <a {...props} href={edito.url}>{content}</a> : <article {...props}>{content}</article>;
   }
 
   if (!item.film) {
@@ -741,70 +764,89 @@ function DesktopTile({ item, index }) {
   );
 }
 
-function DesktopHome({ films }) {
-  const gridItems = useMemo(() => {
-    const visualItems = films.slice(0, 8);
+const DYNAMIC_SLOTS = [1, 3, 4, 6, 7, 8, 9, 11];
 
-    return [
-      {
-        type: "title",
-        content: "LA",
-      },
-      {
-        type: "film",
-        film: visualItems[0],
-      },
-      {
-        type: "intro",
-      },
-      {
-        type: "film",
-        film: visualItems[1],
-      },
-      {
-        type: "film",
-        film: visualItems[2],
-      },
-      {
-        type: "title",
-        content: "BAIE",
-      },
-      {
-        type: "film",
-        film: visualItems[3],
-      },
-      {
-        type: "film",
-        film: visualItems[4],
-      },
-      {
-        type: "film",
-        film: visualItems[5],
-      },
-      {
-        type: "film",
-        film: visualItems[6],
-      },
-      {
-        type: "title",
-        content: "VITRÉE",
-      },
-      {
-        type: "film",
-        film: visualItems[7],
-      },
-    ];
-  }, [films]);
+// Une priorité modérée, sans empêcher les autres éditos de passer.
+function editorialCycle(editos) {
+  return editos.map(edito => ({
+    edito,
+    score: -Math.log(Math.max(Math.random(), Number.EPSILON)) /
+      (1 + Math.min(3, Math.log10(1 + Math.max(0, Number(edito.poids) || 0))))
+  })).sort((a, b) => a.score - b.score).map(item => item.edito);
+}
 
+function DesktopHome({ films, editos }) {
+  const [tiles, setTiles] = useState([]);
+  const [colorOffset, setColorOffset] = useState(() => Math.floor(Math.random() * COLORS.length));
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    let queue = editorialCycle(editos);
+    let lastEdito = null;
+    let position = -1;
+    let current = [];
+    function next() {
+      if (!queue.length) {
+        queue = editorialCycle(editos);
+        if (queue.length > 1 && queue[0].id === lastEdito) queue.push(queue.shift());
+      }
+      const edito = queue.shift();
+      const oldPosition = position;
+      position = edito ? getRandomItem(DYNAMIC_SLOTS.map((_, i) => i).filter(i => i !== oldPosition)) : -1;
+      const used = new Set();
+      const updated = Array.from({ length: 8 }, (_, i) => {
+        if (i === position) return { type: "edito", edito, theme: getRandomHeroTheme() };
+        if (i !== oldPosition && current[i]?.film) {
+          used.add(current[i].film.id);
+          return current[i];
+        }
+        return null;
+      });
+      const pool = shuffleArray(films.filter(film => !used.has(film.id)));
+      for (let i = 0; i < updated.length; i++) {
+        if (!updated[i]) updated[i] = { type: "film", film: pool.shift() };
+      }
+      // Renouvelle également un film, si le catalogue le permet.
+      const replaceable = updated.map((item, i) => item.film && i !== oldPosition ? i : -1).filter(i => i >= 0);
+      if (pool.length && replaceable.length) updated[getRandomItem(replaceable)] = { type: "film", film: pool.shift() };
+      current = updated;
+      lastEdito = edito?.id;
+      setTiles(updated);
+    }
+    next();
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const timer = window.setInterval(() => {
+      if (!media.matches && !document.hidden && !pauseRef.current && window.matchMedia("(min-width: 768px)").matches) next();
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [films, editos]);
+
+  // Une couleur commune aux quatre cases identitaires, indépendante des films.
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const timer = window.setInterval(() => {
+      if (!media.matches && !document.hidden && window.matchMedia("(min-width: 768px)").matches) {
+        setColorOffset(previous => (previous + 1 + Math.floor(Math.random() * (COLORS.length - 1))) % COLORS.length);
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // La pause est lue par le timer sans réinitialiser la rotation.
+  const pauseRef = useRef(false);
+  pauseRef.current = paused;
+
+  const fixed = { 0: { type: "title", content: "LA" }, 2: { type: "intro" }, 5: { type: "title", content: "BAIE" }, 10: { type: "title", content: "VITRÉE" } };
   return (
-    <div className="hidden h-[calc(100vh-4rem)] grid-cols-2 grid-rows-6 bg-black md:grid lg:grid-cols-4 lg:grid-rows-3">
-      {gridItems.map((item, index) => (
-        <DesktopTile
-          key={`${item.type}-${item.film?.id || item.content || index}`}
-          item={item}
-          index={index}
-        />
-      ))}
+    <div className="hidden h-[calc(100vh-4rem)] grid-cols-2 grid-rows-6 bg-black md:grid lg:grid-cols-4 lg:grid-rows-3" onFocusCapture={() => setPaused(true)} onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }}>
+      {Array.from({ length: 12 }, (_, index) => {
+        const item = fixed[index] || tiles[DYNAMIC_SLOTS.indexOf(index)] || { type: "film" };
+        return <div key={index} className="relative min-h-0 min-w-0 overflow-hidden" onMouseEnter={() => { if (item.type === "edito") setPaused(true); }} onMouseLeave={() => setPaused(false)}>
+          <div key={item.edito?.id ? `edito-${item.edito.id}` : item.film?.id ? `film-${item.film.id}` : item.type} className="h-full w-full [&>*]:h-full desktop-tile-content" style={{ animation: fixed[index] ? undefined : "desktopTileFade 450ms ease-out" }}>
+            <DesktopTile item={item} index={index} fixedColor={fixed[index] ? COLORS[colorOffset] : undefined} />
+          </div>
+        </div>;
+      })}
+      <style>{`@keyframes desktopTileFade { from { opacity: .35; } to { opacity: 1; } } @media (prefers-reduced-motion: reduce) { .desktop-tile-content { animation-duration: 0.01ms !important; } }`}</style>
     </div>
   );
 }
@@ -923,10 +965,7 @@ export default function Accueil() {
   return (
     <main className="bg-black text-white">
       <MobileHome films={films} editos={editos} />
-      <DesktopHome films={films} />
-      <div className="hidden md:block">
-        <EditorialSection editos={editos} />
-      </div>
+      <DesktopHome films={films} editos={editos} />
     </main>
   );
 }
