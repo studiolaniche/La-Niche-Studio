@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 
+const COLORS = ["#FF0054", "#0096FF", "#00C49A", "#FFB800", "#C83CB9"];
+const heading = "font-bold tracking-[-0.055em] leading-[0.94]";
+
 function getVisitorId() {
   let visitorId = localStorage.getItem("lbv_visitor_id");
 
@@ -14,9 +17,11 @@ function getVisitorId() {
 }
 
 export default function Fenetre() {
+  const [color] = useState(() => COLORS[Math.floor(Math.random() * COLORS.length)]);
   const [items, setItems] = useState([]);
   const [editos, setEditos] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [expandedNews, setExpandedNews] = useState({});
 
   async function loadFenetre() {
     setLoading(true);
@@ -127,210 +132,98 @@ export default function Fenetre() {
     });
   }, [editos]);
 
-  if (loading) {
-    return (
-      <main className="min-h-[calc(100vh-4rem)] bg-black px-6 py-16 text-white">
-        Chargement de votre fenêtre...
-      </main>
-    );
-  }
+  const visibleItems = items.filter((item) => item.films);
 
   return (
-    <main className="min-h-[calc(100vh-4rem)] bg-black px-6 py-16 text-white">
-      <div className="mx-auto max-w-6xl">
-        <p className="text-sm uppercase tracking-[0.3em] text-white/40">
-          La Baie Vitrée
-        </p>
+    <div className="min-h-[calc(100vh-4rem)] bg-black text-white" style={{ fontFamily: '"Space Grotesk", sans-serif' }}>
+      <section className="grid md:grid-cols-2">
+        <div className="flex min-h-[260px] flex-col justify-between gap-8 p-6 sm:p-10 lg:p-14 text-black" style={{ backgroundColor: color }}>
+          <p className="text-xs font-bold uppercase tracking-[0.18em]">La Baie Vitrée / Votre sélection</p>
+          <h1 className={`${heading} text-[clamp(3rem,8vw,8rem)]`}>MA<br />FENÊTRE.</h1>
+        </div>
+        <div className="flex flex-col justify-between gap-8 p-6 sm:p-10 lg:p-14 border-b border-white/20">
+          <p className="max-w-lg text-xl md:text-3xl font-medium leading-tight">Les films que vous avez choisi de garder près de vous.</p>
+          {!loading && <p className="text-sm font-bold uppercase tracking-wider">{visibleItems.length} {visibleItems.length === 1 ? "film conservé" : "films conservés"}</p>}
+          <Link to="/catalogue" className="inline-flex self-start items-center gap-8 border-b border-white pb-2 font-bold hover:opacity-70">Explorer le catalogue <span aria-hidden="true">↗</span></Link>
+        </div>
+      </section>
 
-        <h1 className="mt-3 text-4xl font-bold">🪟 Ma fenêtre</h1>
-
-        <p className="mt-4 max-w-2xl text-white/60">
-          Les films que vous avez choisi de garder près de vous. Revenez les voir,
-          retrouvez leur parcours, ouvrez de nouvelles fenêtres.
-        </p>
-
-        {items.length === 0 ? (
-          <div className="mt-10 rounded-3xl border border-dashed border-white/15 bg-white/[0.03] p-10 text-center">
-            <p className="text-xl font-semibold">Votre fenêtre est encore vide.</p>
-            <p className="mt-2 text-white/50">
-              Ouvrez une fenêtre sur un film depuis sa page.
-            </p>
-
-            <Link
-              to="/catalogue"
-              className="mt-6 inline-flex rounded-full bg-white px-5 py-3 text-sm font-semibold text-black transition hover:bg-white/90"
-            >
-              Explorer le catalogue
-            </Link>
+      {loading ? (
+        <p role="status" className="p-6 sm:p-10">Chargement de votre fenêtre…</p>
+      ) : visibleItems.length === 0 ? (
+        <section className="grid gap-6 p-6 sm:p-10 lg:p-14 md:grid-cols-2 border-b border-white/20">
+          <h2 className={`${heading} text-4xl md:text-6xl`}>Votre fenêtre est encore vide.</h2>
+          <div className="space-y-6">
+            <p className="text-lg text-white/75">Ouvrez une fenêtre sur un film depuis sa page.</p>
+            <Link to="/catalogue" className="inline-flex items-center gap-8 bg-white px-5 py-3 font-bold text-black hover:bg-neutral-200">Voir les films <span aria-hidden="true">↗</span></Link>
           </div>
-        ) : (
-          <>
-            {sortedEditos.length > 0 && (
-              <section className="mt-10 rounded-3xl border border-white/10 bg-white/[0.04] p-6">
-                <div className="mb-6">
-                  <p className="text-sm uppercase tracking-[0.25em] text-white/35">
-                    Actualités
-                  </p>
-                  <h2 className="mt-2 text-2xl font-semibold">
-                    Des nouvelles de votre fenêtre
-                  </h2>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  {sortedEditos.map((edito) => {
-                    const linkedFilm = edito.films;
-
-                    const content = (
-                      <article className="group overflow-hidden rounded-2xl border border-white/10 bg-black/30 transition hover:bg-black/45">
-                        {edito.image_url && (
-                          <div className="aspect-video overflow-hidden bg-white/10">
-                            <img
-                              src={edito.image_url}
-                              alt={edito.titre}
-                              className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                            />
-                          </div>
-                        )}
-
-                        <div className="p-5">
-                          <div className="mb-3 flex flex-wrap items-center gap-2">
-                            <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-white/70">
-                              {edito.status || "ÉDITO"}
-                            </span>
-
-                            {linkedFilm && (
-                              <span className="rounded-full border border-white/15 px-3 py-1 text-xs text-white/45">
-                                {linkedFilm.titre}
-                              </span>
-                            )}
-                          </div>
-
-                          <h3 className="text-lg font-semibold">{edito.titre}</h3>
-
-                          {edito.texte && (
-                            <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-white/60">
-                              {edito.texte}
-                            </p>
-                          )}
-
-                          <p className="mt-4 text-xs text-white/35">
-                            {edito.created_at
-                              ? new Date(edito.created_at).toLocaleDateString(
-                                  "fr-FR"
-                                )
-                              : ""}
-                          </p>
-                        </div>
-                      </article>
-                    );
-
-                    if (edito.url) {
-                      return edito.url.startsWith("/") ? (
-                        <Link key={edito.id} to={edito.url}>
-                          {content}
-                        </Link>
-                      ) : (
-                        <a
-                          key={edito.id}
-                          href={edito.url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {content}
-                        </a>
-                      );
-                    }
-
-                    return (
-                      <div key={edito.id}>
-                        {content}
+        </section>
+      ) : (
+        <>
+          <section>
+            <h2 className={`${heading} px-6 py-8 sm:px-10 lg:px-14 text-3xl md:text-5xl`}>Fenêtres ouvertes.</h2>
+            {visibleItems.length > 1 && <p className="px-6 pb-3 text-xs text-white/60 md:hidden">Glissez pour voir les autres films →</p>}
+            <div className="flex w-full min-w-0 snap-x snap-mandatory gap-px overflow-x-auto overscroll-x-contain bg-white/20 md:grid md:grid-cols-2 lg:grid-cols-3 md:overflow-visible">
+              {visibleItems.map((item) => {
+                const film = item.films;
+                const filmEditos = sortedEditos.filter((edito) => String(edito.film_id) === String(film.id));
+                const miniature = film.miniature_url || (film.vimeo_id ? `https://vumbnail.com/${film.vimeo_id}.jpg` : "/miniatures/placeholder.jpg");
+                const realisateurs = [film.realisateur_1, film.realisateur_2].filter(Boolean).join(" & ");
+                const to = `/projet/${film.slug || film.id}`;
+                return (
+                  <article key={item.id} className={`flex min-w-0 shrink-0 snap-start flex-col bg-black ${visibleItems.length === 1 ? "w-full" : "w-[88%]"} md:w-auto`}>
+                    <Link to={to} className="group block overflow-hidden">
+                      <img src={miniature} alt={film.titre} loading="lazy" className="aspect-video w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none" />
+                    </Link>
+                    <div className="flex flex-1 flex-col gap-4 p-6">
+                      <div>
+                        <h3 className={`${heading} text-3xl`}><Link to={to} className="hover:underline">{film.titre}</Link></h3>
+                        <p className="mt-2 text-sm text-white/65">{[realisateurs, film.annee].filter(Boolean).join(" — ")}</p>
                       </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-
-            <section className="mt-10">
-              <div className="mb-6">
-                <p className="text-sm uppercase tracking-[0.25em] text-white/35">
-                  Vos films
-                </p>
-                <h2 className="mt-2 text-2xl font-semibold">
-                  Fenêtres ouvertes
-                </h2>
-              </div>
-
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {items.map((item) => {
-                  const film = item.films;
-
-                  if (!film) return null;
-
-                  const miniature =
-                    film.miniature_url ||
-                    (film.vimeo_id
-                      ? `https://vumbnail.com/${film.vimeo_id}.jpg`
-                      : "/miniatures/placeholder.jpg");
-
-                  const realisateurs = [film.realisateur_1, film.realisateur_2]
-                    .filter(Boolean)
-                    .join(" & ");
-
-                  return (
-                    <article
-                      key={item.id}
-                      className="overflow-hidden rounded-3xl border border-white/10 bg-white/[0.04]"
-                    >
-                      <Link to={`/projet/${film.slug || film.id}`}>
-                        <div className="aspect-video overflow-hidden bg-white/10">
-                          <img
-                            src={miniature}
-                            alt={film.titre}
-                            className="h-full w-full object-cover transition duration-500 hover:scale-105"
-                          />
-                        </div>
-                      </Link>
-
-                      <div className="p-5">
-                        <h2 className="text-xl font-semibold">{film.titre}</h2>
-
-                        <p className="mt-1 text-sm text-white/50">
-                          {realisateurs}
-                          {film.annee ? ` — ${film.annee}` : ""}
-                        </p>
-
-                        {film.synopsis && (
-                          <p className="mt-4 line-clamp-3 text-sm leading-relaxed text-white/60">
-                            {film.synopsis}
-                          </p>
-                        )}
-
-                        <div className="mt-5 flex flex-wrap gap-2">
-                          <Link
-                            to={`/projet/${film.slug || film.id}`}
-                            className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black transition hover:bg-white/90"
-                          >
-                            Regarder
-                          </Link>
-
-                          <button
-                            type="button"
-                            onClick={() => removeFromWindow(item.id)}
-                            className="rounded-full border border-white/20 px-4 py-2 text-sm transition hover:bg-white/10"
-                          >
-                            Retirer de ma fenêtre
-                          </button>
-                        </div>
+                      {film.synopsis && <p className="line-clamp-3 text-sm leading-relaxed text-white/75">{film.synopsis}</p>}
+                      <div className="mt-auto flex flex-wrap items-center justify-between gap-4 border-t border-white/20 pt-4">
+                        <Link to={to} className="font-bold hover:underline">Regarder ↗</Link>
+                        <button type="button" onClick={() => removeFromWindow(item.id)} className="text-xs text-white/65 underline underline-offset-4 hover:text-white">Retirer de ma fenêtre</button>
                       </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          </>
-        )}
-      </div>
-    </main>
+                    </div>
+                    {filmEditos.length > 0 && (
+                      <div className="bg-[#FFB800] px-4 py-3 text-black">
+                        <p className="mb-1 text-xs font-bold uppercase tracking-wider">News !</p>
+                        {filmEditos.map((edito) => {
+                          const rawUrl = String(edito.url || "").trim();
+                          const url = rawUrl.startsWith("//")
+                            ? `https:${rawUrl}`
+                            : /^(?:www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?=[:/?#]|$))/i.test(rawUrl)
+                              ? `https://${rawUrl}`
+                              : rawUrl;
+                          const buttonClass = "inline-flex h-9 w-9 shrink-0 items-center justify-center bg-black text-xl font-bold text-white hover:bg-neutral-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black";
+                          const label = <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m9 6 6 6-6 6" /></svg>;
+                          return (
+                            <div key={edito.id} className="border-t border-black/15 py-2 text-sm font-medium">
+                              <div className="flex items-center justify-between gap-2">
+                              <span className="min-w-0 flex-1 break-words">{edito.titre}</span>
+                              {url && (url.startsWith("/") && !url.startsWith("//") ? (
+                                <Link to={url} className={buttonClass} aria-label={`Ouvrir l’actualité : ${edito.titre}`}>{label}</Link>
+                              ) : /^https?:\/\//i.test(url) ? (
+                                <a href={url} target="_blank" rel="noopener noreferrer" className={buttonClass} aria-label={`Ouvrir l’actualité : ${edito.titre}`}>{label}</a>
+                              ) : null)}
+                              {!(/^https?:\/\//i.test(url) || (url.startsWith("/") && !url.startsWith("//"))) && (
+                                <button type="button" className={buttonClass} aria-label={`Afficher l’actualité : ${edito.titre}`} aria-expanded={!!expandedNews[edito.id]} onClick={() => setExpandedNews(prev => ({ ...prev, [edito.id]: !prev[edito.id] }))}>{label}</button>
+                              )}
+                              </div>
+                              {expandedNews[edito.id] && <p className="mt-2 whitespace-pre-wrap break-words">{edito.texte || "Aucun détail supplémentaire."}</p>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      )}
+    </div>
   );
 }

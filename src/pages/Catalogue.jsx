@@ -111,7 +111,7 @@ export default function Catalogue() {
     ? `Films liés à ${selectedDirector}`
     : selectedStatus
     ? `Catalogue — ${selectedStatus}`
-    : "Catalogue complet";
+    : "";
 
   if (loading) {
     return <p className="px-6 py-10 opacity-70">Chargement…</p>;
