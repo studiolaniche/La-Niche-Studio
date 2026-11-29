@@ -499,6 +499,52 @@ function MobileNavigationLink({
   );
 }
 
+function EditorialSection({ editos }) {
+  if (!editos.length) return null;
+
+  return (
+    <section className="border-b border-black/10 bg-white text-black">
+      <div className="mx-auto max-w-6xl px-5 py-14 md:px-10">
+        <p className="mb-8 text-[10px] font-bold uppercase tracking-[0.28em] text-black/45">
+          Éditos / Actualités
+        </p>
+        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+          {editos.map((edito) => (
+            <article key={edito.id} className="border-t border-black/20 pt-6">
+              {edito.image_url && (
+                <img
+                  src={edito.image_url}
+                  alt={edito.titre || ""}
+                  loading="lazy"
+                  decoding="async"
+                  className="mb-6 aspect-video w-full object-cover"
+                />
+              )}
+              <h2 className="text-3xl font-black leading-tight tracking-tight">
+                {edito.titre}
+              </h2>
+              {edito.texte && (
+                <p className="mt-4 whitespace-pre-wrap break-words text-base leading-relaxed text-black/65">
+                  {edito.texte}
+                </p>
+              )}
+              {edito.url && edito.url !== "#" && (
+                <a
+                  href={edito.url}
+                  className="mt-6 flex items-center justify-between border-t border-black/20 pt-4 text-xs font-bold uppercase tracking-[0.18em]"
+                >
+                  Lire la suite
+                  <span className="text-2xl font-light">→</span>
+                </a>
+              )}
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function MobileHome({ films, editos }) {
   const featuredFilms = useMemo(() => {
     const eligibleFilms = films.filter(
@@ -522,8 +568,6 @@ function MobileHome({ films, editos }) {
     return [...randomizedFeatured, ...fallbackFilms].slice(0, 3);
   }, [films]);
 
-  const featuredEdito = editos[0];
-
   return (
     <div className="bg-black text-white md:hidden">
       <div className="snap-y snap-mandatory">
@@ -534,36 +578,7 @@ function MobileHome({ films, editos }) {
         ))}
       </div>
 
-      {featuredEdito && (
-        <section className="border-b border-white/10 bg-white text-black">
-          <div className="px-5 py-14">
-            <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-black/45">
-              Édito
-            </p>
-
-            <h2 className="mt-5 text-4xl font-black leading-[0.95] tracking-tight">
-              {featuredEdito.titre}
-            </h2>
-
-            {featuredEdito.texte && (
-              <p className="mt-6 line-clamp-6 text-base leading-relaxed text-black/65">
-                {featuredEdito.texte}
-              </p>
-            )}
-
-            {featuredEdito.url && featuredEdito.url !== "#" && (
-              <a
-                href={featuredEdito.url}
-                className="mt-8 flex items-center justify-between border-t border-black/20 pt-4 text-xs font-bold uppercase tracking-[0.18em]"
-              >
-                Lire la suite
-
-                <span className="text-2xl font-light">→</span>
-              </a>
-            )}
-          </div>
-        </section>
-      )}
+      <EditorialSection editos={editos} />
 
       <section className="border-b border-white/10 px-5 py-14">
         <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-white/45">
@@ -891,7 +906,7 @@ export default function Accueil() {
     return <LoadingHome />;
   }
 
-  if (!films.length) {
+  if (!films.length && !editos.length) {
     return (
       <section className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-black px-6 text-center text-white">
         <div>
@@ -909,6 +924,9 @@ export default function Accueil() {
     <main className="bg-black text-white">
       <MobileHome films={films} editos={editos} />
       <DesktopHome films={films} />
+      <div className="hidden md:block">
+        <EditorialSection editos={editos} />
+      </div>
     </main>
   );
 }
