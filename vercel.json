@@ -1,6 +1,5 @@
 {
   "rewrites": [
-    { "source": "/projet/:slug", "destination": "/api/projet?slug=:slug" },
     { "source": "/((?!api/).*)", "destination": "/" }
   ],
   "headers": [
