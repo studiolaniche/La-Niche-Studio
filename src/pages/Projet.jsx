@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabaseClient";
 import DonModal from "../components/DonModal";
 import Breadcrumb from "../components/Breadcrumb";
 import WindowButton from "../components/WindowButton";
+import ShareButton from "../components/ShareButton";
 import VimeoCustomPlayer from "../components/VimeoCustomPlayer";
 
 
@@ -117,8 +118,9 @@ export default function Projet() {
       <section aria-label="Visionnage du film" className="bg-black">
         {vimeoInfo ? <VimeoCustomPlayer key={film.id} vimeoId={vimeoInfo.id} vimeoHash={vimeoInfo.hash} poster={miniature} title={film.titre} /> : <img src={miniature} alt={film.titre} className="aspect-video w-full object-cover" />}
       </section>
-      <div className="border-y border-white/20 px-4 py-4 md:px-8">
+      <div className="grid gap-3 border-y border-white/20 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] md:px-8">
         <WindowButton key={film.id} filmId={film.id} />
+        <ShareButton key={`share-${film.id}`} title={film.titre} />
       </div>
       <div className={`grid gap-10 px-5 py-10 md:px-10 md:py-16 ${film.synopsis && hasDetails ? 'lg:grid-cols-[3fr_2fr]' : ''}`}>
         {film.synopsis && <section><h2 className="mb-6 text-xl font-bold tracking-tight md:text-2xl">Synopsis.</h2><p className="max-w-3xl whitespace-pre-line text-base leading-relaxed md:text-lg">{cleanQuotes(film.synopsis)}</p></section>}
