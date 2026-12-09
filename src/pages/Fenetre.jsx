@@ -21,7 +21,6 @@ export default function Fenetre() {
   const [items, setItems] = useState([]);
   const [editos, setEditos] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [expandedNews, setExpandedNews] = useState({});
 
   async function loadFenetre() {
     setLoading(true);
@@ -160,18 +159,48 @@ export default function Fenetre() {
         </section>
       ) : (
         <>
+          {sortedEditos.length > 0 && (
+            <section className="border-b border-white/20">
+              <h2 className={`${heading} px-6 py-8 sm:px-10 lg:px-14 text-3xl md:text-5xl`}>Des nouvelles de votre fenêtre.</h2>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-px bg-white/20">
+                {sortedEditos.map((edito, index) => {
+                  const content = (
+                    <article className="flex h-full flex-col bg-black">
+                      {edito.image_url && <img src={edito.image_url} alt={edito.titre} loading="lazy" className="aspect-video w-full object-cover" />}
+                      <div className={`flex flex-1 flex-col gap-4 p-6 ${edito.image_url ? "text-white" : "min-h-[240px] text-black"}`} style={edito.image_url ? undefined : { backgroundColor: COLORS[index % COLORS.length] }}>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-[#9333EA] px-3 py-1 text-xs font-bold text-white uppercase">{edito.status || "ÉDITO"}</span>
+                          {edito.films && <span className="text-xs font-bold">{edito.films.titre}</span>}
+                        </div>
+                        <h3 className={`${heading} text-3xl`}>{edito.titre}</h3>
+                        {edito.texte && <p className="whitespace-pre-line text-sm leading-relaxed">{edito.texte}</p>}
+                        <div className="mt-auto flex items-center justify-between gap-3 text-xs">
+                          <span>{edito.created_at ? new Date(edito.created_at).toLocaleDateString("fr-FR") : ""}</span>
+                          {edito.url && <span className="font-bold">Découvrir ↗</span>}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                  if (!edito.url) return <div key={edito.id}>{content}</div>;
+                  return edito.url.startsWith("/") ? (
+                    <Link key={edito.id} to={edito.url} className="block hover:opacity-90">{content}</Link>
+                  ) : (
+                    <a key={edito.id} href={edito.url} target="_blank" rel="noopener noreferrer" className="block hover:opacity-90">{content}</a>
+                  );
+                })}
+              </div>
+            </section>
+          )}
           <section>
             <h2 className={`${heading} px-6 py-8 sm:px-10 lg:px-14 text-3xl md:text-5xl`}>Fenêtres ouvertes.</h2>
-            {visibleItems.length > 1 && <p className="px-6 pb-3 text-xs text-white/60 md:hidden">Glissez pour voir les autres films →</p>}
-            <div className="flex w-full min-w-0 snap-x snap-mandatory gap-px overflow-x-auto overscroll-x-contain bg-white/20 md:grid md:grid-cols-2 lg:grid-cols-3 md:overflow-visible">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-px bg-white/20">
               {visibleItems.map((item) => {
                 const film = item.films;
-                const filmEditos = sortedEditos.filter((edito) => String(edito.film_id) === String(film.id));
                 const miniature = film.miniature_url || (film.vimeo_id ? `https://vumbnail.com/${film.vimeo_id}.jpg` : "/miniatures/placeholder.jpg");
                 const realisateurs = [film.realisateur_1, film.realisateur_2].filter(Boolean).join(" & ");
                 const to = `/projet/${film.slug || film.id}`;
                 return (
-                  <article key={item.id} className={`flex min-w-0 shrink-0 snap-start flex-col bg-black ${visibleItems.length === 1 ? "w-full" : "w-[88%]"} md:w-auto`}>
+                  <article key={item.id} className="flex flex-col bg-black">
                     <Link to={to} className="group block overflow-hidden">
                       <img src={miniature} alt={film.titre} loading="lazy" className="aspect-video w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none" />
                     </Link>
@@ -186,37 +215,6 @@ export default function Fenetre() {
                         <button type="button" onClick={() => removeFromWindow(item.id)} className="text-xs text-white/65 underline underline-offset-4 hover:text-white">Retirer de ma fenêtre</button>
                       </div>
                     </div>
-                    {filmEditos.length > 0 && (
-                      <div className="bg-[#FFB800] px-4 py-3 text-black">
-                        <p className="mb-1 text-xs font-bold uppercase tracking-wider">News !</p>
-                        {filmEditos.map((edito) => {
-                          const rawUrl = String(edito.url || "").trim();
-                          const url = rawUrl.startsWith("//")
-                            ? `https:${rawUrl}`
-                            : /^(?:www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?=[:/?#]|$))/i.test(rawUrl)
-                              ? `https://${rawUrl}`
-                              : rawUrl;
-                          const buttonClass = "inline-flex h-9 w-9 shrink-0 items-center justify-center bg-black text-xl font-bold text-white hover:bg-neutral-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black";
-                          const label = <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m9 6 6 6-6 6" /></svg>;
-                          return (
-                            <div key={edito.id} className="border-t border-black/15 py-2 text-sm font-medium">
-                              <div className="flex items-center justify-between gap-2">
-                              <span className="min-w-0 flex-1 break-words">{edito.titre}</span>
-                              {url && (url.startsWith("/") && !url.startsWith("//") ? (
-                                <Link to={url} className={buttonClass} aria-label={`Ouvrir l’actualité : ${edito.titre}`}>{label}</Link>
-                              ) : /^https?:\/\//i.test(url) ? (
-                                <a href={url} target="_blank" rel="noopener noreferrer" className={buttonClass} aria-label={`Ouvrir l’actualité : ${edito.titre}`}>{label}</a>
-                              ) : null)}
-                              {!(/^https?:\/\//i.test(url) || (url.startsWith("/") && !url.startsWith("//"))) && (
-                                <button type="button" className={buttonClass} aria-label={`Afficher l’actualité : ${edito.titre}`} aria-expanded={!!expandedNews[edito.id]} onClick={() => setExpandedNews(prev => ({ ...prev, [edito.id]: !prev[edito.id] }))}>{label}</button>
-                              )}
-                              </div>
-                              {expandedNews[edito.id] && <p className="mt-2 whitespace-pre-wrap break-words">{edito.texte || "Aucun détail supplémentaire."}</p>}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
                   </article>
                 );
               })}

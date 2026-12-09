@@ -1,5 +1,28 @@
+
 import { useState } from "react";
 import { Outlet, Link, NavLink } from "react-router-dom";
+
+const navigation = [
+  { to: "/nouveautes", label: "Nouveautés" },
+  { to: "/catalogue", label: "Catalogue" },
+  { to: "/a-propos", label: "À propos" },
+];
+
+function WindowIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      className="h-5 w-5 shrink-0"
+    >
+      <rect x="3" y="3" width="18" height="18" />
+      <path d="M12 3V21M3 12H21" />
+    </svg>
+  );
+}
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -8,160 +31,290 @@ export default function App() {
 
   const navClass = ({ isActive }) =>
     `transition-colors ${
-      isActive ? "text-yellow-300" : "text-white/85 hover:text-white"
+      isActive
+        ? "text-[#FFB800]"
+        : "text-white/80 hover:text-white"
     }`;
 
   return (
-    <div className="min-h-screen flex flex-col bg-black text-white font-sans overflow-x-hidden">
-      <header className="sticky top-0 z-50 border-b border-white/10 bg-black/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 md:px-6">
+    <div
+      className="flex min-h-screen flex-col overflow-x-hidden bg-black text-white"
+      style={{ fontFamily: '"Space Grotesk", sans-serif' }}
+    >
+      {/* Header */}
+
+      <header className="sticky top-0 z-50 border-b border-white/20 bg-black">
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-6 px-5 py-4 md:px-10">
+
+          {/* Identité */}
+
           <Link
             to="/"
             onClick={closeMenu}
-            className="text-sm font-bold tracking-[0.25em] uppercase text-white/90"
+            aria-label="La Baie Vitrée — Accueil"
+            className="shrink-0 text-[19px] font-bold uppercase leading-[0.88] tracking-[-0.06em] md:text-[23px]"
           >
-            La Baie Vitrée
+            LA BAIE
+            <br />
+            VITRÉE
           </Link>
 
-          {/* Menu desktop */}
-          <nav className="hidden items-center space-x-6 text-sm md:flex">
-            <NavLink to="/" className={navClass}>
-              Accueil
-            </NavLink>
+          {/* Navigation desktop */}
 
-            <NavLink to="/nouveautes" className={navClass}>
-              Nouveautés
-            </NavLink>
-
-            <NavLink to="/catalogue" className={navClass}>
-              Catalogue
-            </NavLink>
-
-            <NavLink to="/a-propos" className={navClass}>
-              À propos
-            </NavLink>
-
-            <NavLink to="/fenetre" className={navClass}>
-              Ma fenêtre
-            </NavLink>
+          <nav
+            aria-label="Navigation principale"
+            className="hidden items-center gap-7 text-sm font-medium lg:flex"
+          >
+            {navigation.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={navClass}
+              >
+                {item.label}
+              </NavLink>
+            ))}
 
             <NavLink
               to="/participer"
-              className={({ isActive }) =>
-                `font-semibold transition-colors ${
-                  isActive
-                    ? "text-yellow-200"
-                    : "text-yellow-300 hover:text-yellow-200"
-                }`
-              }
+              className={navClass}
             >
               Participer
             </NavLink>
           </nav>
 
-          {/* Bouton mobile */}
-          <button
-            type="button"
-            onClick={() => setMenuOpen(!menuOpen)}
-            className="md:hidden rounded-full border border-white/15 px-4 py-2 text-xs uppercase tracking-[0.2em] text-white/90"
-            aria-label="Ouvrir le menu"
-            aria-expanded={menuOpen}
-          >
-            {menuOpen ? "Fermer" : "Menu"}
-          </button>
+          {/* Ma fenêtre et menu mobile */}
+
+          <div className="flex items-center gap-4">
+            <NavLink
+              to="/fenetre"
+              onClick={closeMenu}
+              className={({ isActive }) =>
+                `flex items-center gap-2 border px-3 py-2 text-xs font-bold transition-colors md:px-4 md:text-sm ${
+                  isActive
+                    ? "border-[#FFB800] bg-[#FFB800] text-black"
+                    : "border-[#FFB800] text-[#FFB800] hover:bg-[#FFB800] hover:text-black"
+                }`
+              }
+            >
+              <WindowIcon />
+              Ma fenêtre
+            </NavLink>
+
+            <button
+              type="button"
+              onClick={() => setMenuOpen(!menuOpen)}
+              aria-label={
+                menuOpen ? "Fermer le menu" : "Ouvrir le menu"
+              }
+              aria-expanded={menuOpen}
+              aria-controls="mobile-menu"
+              className="flex items-center gap-2 text-xs font-bold uppercase lg:hidden"
+            >
+              <span className="hidden sm:inline">
+                {menuOpen ? "Fermer" : "Menu"}
+              </span>
+
+              <span
+                aria-hidden="true"
+                className="relative block h-5 w-6"
+              >
+                <span
+                  className={`absolute left-0 top-[5px] h-px w-6 bg-white transition-transform ${
+                    menuOpen
+                      ? "translate-y-[5px] rotate-45"
+                      : ""
+                  }`}
+                />
+
+                <span
+                  className={`absolute left-0 top-[15px] h-px w-6 bg-white transition-transform ${
+                    menuOpen
+                      ? "-translate-y-[5px] -rotate-45"
+                      : ""
+                  }`}
+                />
+              </span>
+            </button>
+          </div>
         </div>
 
-        {/* Menu mobile */}
+        {/* Navigation mobile */}
+
         {menuOpen && (
-          <nav className="md:hidden border-t border-white/10 bg-black/95 px-4 py-5">
-            <div className="flex flex-col gap-4 text-base">
-              <NavLink to="/" onClick={closeMenu} className={navClass}>
-                Accueil
-              </NavLink>
-
+          <nav
+            id="mobile-menu"
+            aria-label="Navigation mobile"
+            className="border-t border-white/20 bg-black px-5 pb-8 pt-4 lg:hidden"
+          >
+            {[
+              { to: "/", label: "Accueil" },
+              ...navigation,
+              { to: "/participer", label: "Participer" },
+            ].map((item) => (
               <NavLink
-                to="/nouveautes"
+                key={item.to}
+                to={item.to}
+                end={item.to === "/"}
                 onClick={closeMenu}
-                className={navClass}
+                className={({ isActive }) =>
+                  `flex items-center justify-between border-b border-white/20 py-5 text-3xl font-bold tracking-tight ${
+                    isActive
+                      ? "text-[#FFB800]"
+                      : "text-white"
+                  }`
+                }
               >
-                Nouveautés
-              </NavLink>
+                {item.label}
 
-              <NavLink
-                to="/catalogue"
-                onClick={closeMenu}
-                className={navClass}
-              >
-                Catalogue
+                <span
+                  aria-hidden="true"
+                  className="text-xl font-normal"
+                >
+                  ↗
+                </span>
               </NavLink>
-
-              <NavLink
-                to="/a-propos"
-                onClick={closeMenu}
-                className={navClass}
-              >
-                À propos
-              </NavLink>
-
-              <NavLink
-                to="/fenetre"
-                onClick={closeMenu}
-                className={navClass}
-              >
-                Ma fenêtre
-              </NavLink>
-
-              <NavLink
-                to="/participer"
-                onClick={closeMenu}
-                className="mt-2 rounded-full border border-yellow-300/40 px-5 py-3 text-center font-semibold text-yellow-300"
-              >
-                Participer
-              </NavLink>
-            </div>
+            ))}
           </nav>
         )}
       </header>
+
+      {/* Contenu principal */}
 
       <main className="flex-1">
         <Outlet />
       </main>
 
-      <footer className="border-t border-white/10 bg-black/80 px-4 py-6 text-xs md:text-sm">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 text-center">
-          <p className="mx-auto max-w-2xl opacity-90 leading-relaxed">
-            Accès gratuit • Dons volontaires • Une partie des dons est reversée
-            aux ayants droit
-            <br className="hidden sm:block" />
-            <Link
-              to="/participer"
-              className="ml-1 underline underline-offset-2 hover:text-gray-300 transition"
-            >
-              Comprendre / Participer
-            </Link>
-          </p>
+      {/* Footer */}
 
-          <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 opacity-75">
-            <Link to="/cgu" className="hover:text-white transition">
-              CGU
-            </Link>
+      <footer className="border-t border-white/20 bg-black">
+        <div className="mx-auto max-w-[1600px] px-5 md:px-10">
 
-            <Link to="/mentions-legales" className="hover:text-white transition">
-              Mentions légales
-            </Link>
+          {/* Partie principale */}
 
-            <Link to="/a-propos" className="hover:text-white transition">
-              À propos
-            </Link>
+          <div className="grid gap-12 py-12 md:grid-cols-[2fr_1fr_1fr] md:py-16">
 
-            <Link to="/participer" className="hover:text-white transition">
-              Participer
-            </Link>
+            {/* Identité de la plateforme */}
+
+            <div>
+              <Link
+                to="/"
+                onClick={closeMenu}
+                className="inline-block text-[clamp(2.5rem,5vw,5rem)] font-bold uppercase leading-[0.88] tracking-[-0.065em]"
+              >
+                LA BAIE
+                <br />
+                VITRÉE
+              </Link>
+
+              <p className="mt-5 max-w-sm text-base leading-relaxed text-white/65">
+                Une fenêtre sur le cinéma indépendant.
+              </p>
+
+              <p className="mt-2 text-sm text-white/50">
+                Un projet porté par La Niche Studio.
+              </p>
+            </div>
+
+            {/* Navigation */}
+
+            <div className="flex flex-col items-start gap-3">
+              <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-white/40">
+                Explorer
+              </h2>
+
+              <Link
+                to="/catalogue"
+                className="hover:text-[#FFB800]"
+              >
+                Catalogue ↗
+              </Link>
+
+              <Link
+                to="/nouveautes"
+                className="hover:text-[#FFB800]"
+              >
+                Nouveautés ↗
+              </Link>
+
+              <Link
+                to="/fenetre"
+                className="hover:text-[#FFB800]"
+              >
+                Ma fenêtre ↗
+              </Link>
+
+              <Link
+                to="/a-propos"
+                className="hover:text-[#FFB800]"
+              >
+                À propos ↗
+              </Link>
+            </div>
+
+            {/* Association */}
+
+            <div className="flex flex-col items-start gap-3">
+              <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-white/40">
+                La plateforme
+              </h2>
+
+              <p className="max-w-xs text-sm leading-relaxed text-white/65">
+                Indépendante, associative et accessible
+                gratuitement.
+              </p>
+
+              <Link
+                to="/participer"
+                className="border-b border-[#FFB800] pb-1 font-bold text-[#FFB800] transition-colors hover:text-white"
+              >
+                Participer ↗
+              </Link>
+
+              <a
+                href="mailto:studiolaniche@gmail.com"
+                className="text-sm text-white/70 hover:text-white"
+              >
+                Nous contacter ↗
+              </a>
+            </div>
           </div>
 
-          <p className="opacity-60">
-            © {new Date().getFullYear()} La Niche Studio — Association loi 1901
-          </p>
+          {/* Informations légales */}
+
+          <div className="flex flex-col gap-5 border-t border-white/20 py-6 text-xs text-white/50 lg:flex-row lg:items-center lg:justify-between">
+
+            <p>
+              © {new Date().getFullYear()} La Niche Studio
+              — Association loi 1901
+            </p>
+
+            <nav
+              aria-label="Informations légales"
+              className="flex flex-wrap gap-x-5 gap-y-3"
+            >
+              <Link
+                to="/cgu"
+                className="transition-colors hover:text-white"
+              >
+                CGU
+              </Link>
+
+              <Link
+                to="/mentions-legales"
+                className="transition-colors hover:text-white"
+              >
+                Mentions légales
+              </Link>
+
+              <Link
+                to="/confidentialite"
+                className="transition-colors hover:text-white"
+              >
+                Politique de confidentialité
+              </Link>
+            </nav>
+          </div>
         </div>
       </footer>
     </div>

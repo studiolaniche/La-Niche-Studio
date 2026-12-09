@@ -1,3 +1,4 @@
+
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
@@ -23,6 +24,7 @@ import AdminEditos from "./pages/AdminEditos.jsx";
 import AdminStats from "./pages/AdminStats.jsx";
 import AdminEditoNew from "./pages/AdminEditoNew.jsx";
 import Catalogue from "./pages/Catalogue.jsx";
+import Confidentialite from "./pages/Confidentialite.jsx";
 import Nouveautes from "./pages/Nouveautes.jsx";
 import Projet from "./pages/Projet.jsx";
 import Login from "./pages/Login.jsx";
@@ -37,7 +39,9 @@ const queryClient = new QueryClient();
 
 const NotFound = () => (
   <div className="min-h-[60vh] flex items-center justify-center px-6">
-    <h1 className="mt-20 text-center text-2xl">404 - Page introuvable 😢</h1>
+    <h1 className="mt-20 text-center text-2xl">
+      404 - Page introuvable 😢
+    </h1>
   </div>
 );
 
@@ -71,6 +75,7 @@ const router = createBrowserRouter([
       // Légal
       { path: "cgu", element: <CGU /> },
       { path: "mentions-legales", element: <MentionsLegales /> },
+      { path: "confidentialite", element: <Confidentialite /> },
 
       // 404
       { path: "*", element: <NotFound /> },

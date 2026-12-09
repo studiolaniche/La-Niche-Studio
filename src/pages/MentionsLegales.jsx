@@ -1,10 +1,16 @@
+
 import { Link, useNavigate } from "react-router-dom";
 import Breadcrumb from "../components/Breadcrumb";
+
+const linkClass =
+  "underline underline-offset-4 hover:text-gray-300 transition";
 
 function InfoRow({ label, children }) {
   return (
     <div className="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-3">
-      <div className="sm:w-44 text-white/60 text-sm">{label}</div>
+      <div className="sm:w-44 shrink-0 text-white/60 text-sm">
+        {label}
+      </div>
       <div className="text-white/90">{children}</div>
     </div>
   );
@@ -14,7 +20,7 @@ export default function MentionsLegales() {
   const navigate = useNavigate();
 
   return (
-    <main className="min-h-screen bg-black text-white">
+    <div className="min-h-screen bg-black text-white">
       <Breadcrumb
         items={[
           { label: "Accueil", to: "/" },
@@ -24,205 +30,466 @@ export default function MentionsLegales() {
 
       <section className="max-w-3xl mx-auto px-6 py-12">
         <div className="bg-white/5 border border-white/10 rounded-xl p-6 md:p-10 shadow-lg backdrop-blur">
+
           <h1 className="text-2xl md:text-3xl font-bold mb-2">
             Mentions légales
           </h1>
 
           <p className="text-sm text-white/60 mb-8">
-            Dernière mise à jour : 26 décembre 2025
+            Dernière mise à jour : 9 décembre 2026
           </p>
 
           <div className="space-y-8 leading-relaxed">
-            {/* Éditeur */}
+
+            {/* Éditeur du site */}
+
             <section>
-              <h2 className="text-lg font-semibold mb-3">Éditeur du site</h2>
+              <h2 className="text-lg font-semibold mb-3">
+                Éditeur du site
+              </h2>
+
               <div className="space-y-3">
                 <InfoRow label="Nom">
-                  <strong>LA NICHE STUDIO</strong> — Association loi 1901
+                  <strong>LA NICHE STUDIO</strong>
                 </InfoRow>
+
+                <InfoRow label="Statut juridique">
+                  Association régie par la loi du 1er juillet 1901
+                </InfoRow>
+
                 <InfoRow label="Siège social">
                   46 rue Raspail, 38000 Grenoble, France
                 </InfoRow>
+
+                <InfoRow label="Numéro RNA">
+                  [À compléter]
+                </InfoRow>
+
+                <InfoRow label="Téléphone">
+                  [À compléter]
+                </InfoRow>
+
                 <InfoRow label="Email">
                   <a
                     href="mailto:studiolaniche@gmail.com"
-                    className="underline underline-offset-4 hover:text-gray-300 transition"
+                    className={linkClass}
                   >
                     studiolaniche@gmail.com
                   </a>
                 </InfoRow>
-                <InfoRow label="Site">
+
+                <InfoRow label="Site de l’association">
                   <a
                     href="https://laniche.studio"
                     target="_blank"
-                    rel="noreferrer"
-                    className="underline underline-offset-4 hover:text-gray-300 transition"
+                    rel="noopener noreferrer"
+                    className={linkClass}
                   >
                     laniche.studio
+                  </a>
+                </InfoRow>
+
+                <InfoRow label="Plateforme de diffusion">
+                  <a
+                    href="https://www.labaievitree.com"
+                    className={linkClass}
+                  >
+                    www.labaievitree.com
                   </a>
                 </InfoRow>
               </div>
             </section>
 
-            {/* Directeur de publication */}
+            {/* Direction de la publication */}
+
             <section>
               <h2 className="text-lg font-semibold mb-3">
-                Directeur / Directrice de la publication
+                Direction de la publication
               </h2>
-              <div className="bg-black/30 border border-white/10 rounded-lg p-4 text-sm text-white/80">
-                À compléter : <strong>[Nom et prénom]</strong>,{" "}
-                <strong>[fonction]</strong>
+
+              <div className="space-y-3">
+                <InfoRow label="Responsable">
+                  [Nom et prénom]
+                </InfoRow>
+
+                <InfoRow label="Fonction">
+                  [Fonction au sein de l’association]
+                </InfoRow>
+
+                <InfoRow label="Contact">
+                  <a
+                    href="mailto:studiolaniche@gmail.com"
+                    className={linkClass}
+                  >
+                    studiolaniche@gmail.com
+                  </a>
+                </InfoRow>
               </div>
             </section>
 
-            {/* Hébergement */}
+            {/* Hébergement du site */}
+
             <section>
-              <h2 className="text-lg font-semibold mb-3">Hébergement</h2>
-              <div className="bg-black/30 border border-white/10 rounded-lg p-4 space-y-2 text-sm text-white/85">
-                <div>
-                  Hébergeur : <strong>[Nom de l’hébergeur]</strong>
-                </div>
-                <div>
-                  Adresse : <strong>[Adresse]</strong>
-                </div>
-                <div>
-                  Téléphone : <strong>[Téléphone]</strong>
-                </div>
-                <div className="text-white/60">
-                  (Remplace ces champs par les infos exactes : Vercel / Netlify /
-                  OVH / etc.)
-                </div>
+              <h2 className="text-lg font-semibold mb-3">
+                Hébergement du site
+              </h2>
+
+              <div className="space-y-3">
+                <InfoRow label="Hébergeur">
+                  <strong>Vercel Inc.</strong>
+                </InfoRow>
+
+                <InfoRow label="Adresse">
+                  440 N Barranca Avenue #4133
+                  <br />
+                  Covina, CA 91723
+                  <br />
+                  États-Unis
+                </InfoRow>
+
+                <InfoRow label="Téléphone">
+                  [Numéro officiel à confirmer]
+                </InfoRow>
+
+                <InfoRow label="Site internet">
+                  <a
+                    href="https://vercel.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={linkClass}
+                  >
+                    vercel.com
+                  </a>
+                </InfoRow>
+
+                <InfoRow label="Contact">
+                  <a
+                    href="https://vercel.com/contact"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={linkClass}
+                  >
+                    vercel.com/contact
+                  </a>
+                </InfoRow>
               </div>
             </section>
 
-            {/* Vidéo */}
+            {/* Services techniques */}
+
             <section>
               <h2 className="text-lg font-semibold mb-3">
-                Hébergement vidéo (tiers)
+                Services techniques et prestataires
               </h2>
-              <p className="text-white/85">
-                Les œuvres sont diffusées via un service tiers d’hébergement vidéo
-                (ex. Vimeo). Des interruptions ou limitations techniques peuvent
-                dépendre de ce service tiers.
+
+              <p className="text-white/85 mb-4">
+                La Baie Vitrée utilise plusieurs services
+                techniques externes pour assurer son fonctionnement.
+              </p>
+
+              <div className="space-y-3">
+                <InfoRow label="Diffusion vidéo">
+                  <a
+                    href="https://vimeo.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={linkClass}
+                  >
+                    Vimeo
+                  </a>
+                </InfoRow>
+
+                <InfoRow label="Base de données">
+                  <a
+                    href="https://supabase.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={linkClass}
+                  >
+                    Supabase
+                  </a>
+                </InfoRow>
+
+                <InfoRow label="Collecte des dons">
+                  <a
+                    href="https://www.helloasso.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={linkClass}
+                  >
+                    HelloAsso
+                  </a>
+                </InfoRow>
+
+                <InfoRow label="Formulaire de contact">
+                  <a
+                    href="https://formspree.io"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={linkClass}
+                  >
+                    Formspree
+                  </a>
+                </InfoRow>
+              </div>
+
+              <p className="text-white/85 mt-4">
+                Les œuvres peuvent être hébergées sur un compte
+                Vimeo administré par La Niche Studio ou par
+                leurs ayants droit.
               </p>
             </section>
 
-            {/* Gratuité & dons */}
+            {/* Gratuité et dons */}
+
             <section>
               <h2 className="text-lg font-semibold mb-3">
-                Accès gratuit & dons volontaires
+                Accès gratuit et dons volontaires
               </h2>
+
               <p className="text-white/85">
-                L’accès aux œuvres sur la plateforme est <strong>entièrement gratuit</strong>.
+                La Baie Vitrée est une plateforme associative
+                de diffusion du cinéma indépendant. L’accès
+                aux œuvres est entièrement gratuit.
               </p>
+
               <p className="text-white/85 mt-2">
-                Les utilisateurs peuvent soutenir l’association par des{" "}
-                <strong>dons volontaires</strong>. Les dons sont facultatifs, sans
-                contrepartie, et <strong>ne constituent pas un achat</strong>.
+                Les utilisateurs peuvent soutenir le fonctionnement
+                et le développement de la plateforme ainsi que
+                les activités culturelles de La Niche Studio
+                en effectuant un don volontaire à l’association.
               </p>
-              <p className="text-white/60 text-sm mt-2">
-                Pour plus de détails :{" "}
-                <Link
-                  to="/cgu"
-                  className="underline underline-offset-4 hover:text-gray-300 transition"
-                >
-                  consulter les CGU
+
+              <p className="text-white/85 mt-2">
+                Les dons sont facultatifs, sans contrepartie
+                et ne constituent ni un achat, ni un abonnement,
+                ni le paiement d’un droit d’accès aux œuvres.
+              </p>
+
+              <p className="text-white/85 mt-2">
+                Les dons ne donnent pas droit à une réduction
+                d’impôt.
+              </p>
+
+              <p className="text-white/60 text-sm mt-3">
+                Pour plus d’informations :{" "}
+                <Link to="/cgu" className={linkClass}>
+                  consulter les conditions générales d’utilisation
                 </Link>
                 .
               </p>
             </section>
 
             {/* Propriété intellectuelle */}
+
             <section>
-              <h2 className="text-lg font-semibold mb-3">Propriété intellectuelle</h2>
+              <h2 className="text-lg font-semibold mb-3">
+                Propriété intellectuelle
+              </h2>
+
               <p className="text-white/85">
-                Les œuvres audiovisuelles diffusées sur la plateforme restent la
-                propriété exclusive de leurs ayants droit. Toute reproduction,
-                représentation, extraction, téléchargement, diffusion ou
-                exploitation des œuvres en dehors de la plateforme est interdite
-                sans autorisation préalable des ayants droit.
+                Les œuvres audiovisuelles diffusées sur
+                La Baie Vitrée sont protégées par le droit
+                de la propriété intellectuelle.
               </p>
+
               <p className="text-white/85 mt-2">
-                Les éléments du site (nom, logo, textes, design, éléments
-                graphiques, etc.) sont protégés et ne peuvent être réutilisés sans
-                autorisation.
+                Les droits attachés aux œuvres demeurent
+                détenus par leurs titulaires respectifs.
+                Leur diffusion intervient dans le cadre
+                des autorisations accordées à La Niche Studio.
+              </p>
+
+              <p className="text-white/85 mt-2">
+                Toute reproduction, représentation, modification,
+                redistribution ou exploitation des œuvres
+                nécessite l’autorisation des titulaires
+                de droits, sauf dans les cas autorisés
+                par la législation applicable.
+              </p>
+
+              <p className="text-white/85 mt-2">
+                Les éléments originaux du site, notamment
+                ses textes, son identité graphique et ses
+                éléments visuels, sont protégés dans les
+                conditions prévues par la législation applicable.
+              </p>
+
+              <p className="text-white/85 mt-2">
+                Le partage des liens vers les pages publiques
+                de La Baie Vitrée est autorisé et encouragé.
               </p>
             </section>
 
-            {/* Signalement */}
+            {/* Signalement et retrait */}
+
             <section>
-              <h2 className="text-lg font-semibold mb-3">Signalement & retrait</h2>
+              <h2 className="text-lg font-semibold mb-3">
+                Signalement et retrait de contenus
+              </h2>
+
               <p className="text-white/85">
-                Tout ayant droit estimant qu’un contenu porte atteinte à ses droits
-                peut demander son retrait en écrivant à :{" "}
+                Toute personne estimant qu’un contenu accessible
+                sur La Baie Vitrée présente un caractère illicite
+                ou porte atteinte à ses droits peut adresser
+                un signalement à l’association.
+              </p>
+
+              <p className="text-white/85 mt-2">
+                Afin de faciliter son traitement, le signalement
+                peut notamment préciser :
+              </p>
+
+              <ul className="list-disc pl-5 mt-3 space-y-1 text-white/85">
+                <li>Le contenu concerné et son adresse URL ;</li>
+                <li>Les motifs du signalement ;</li>
+                <li>Les éléments utiles à son examen ;</li>
+                <li>Les coordonnées permettant de recontacter le demandeur.</li>
+              </ul>
+
+              <p className="text-white/85 mt-3">
+                Les signalements peuvent être adressés à :{" "}
                 <a
                   href="mailto:studiolaniche@gmail.com"
-                  className="underline underline-offset-4 hover:text-gray-300 transition"
+                  className={linkClass}
                 >
                   studiolaniche@gmail.com
                 </a>
                 .
               </p>
+
+              <p className="text-white/85 mt-2">
+                Les demandes de retrait formulées par les
+                ayants droit signataires d’une convention
+                de diffusion sont traitées conformément
+                aux dispositions de cette convention.
+              </p>
             </section>
 
-            {/* Données */}
+            {/* Données personnelles */}
+
             <section>
-              <h2 className="text-lg font-semibold mb-3">Données personnelles</h2>
+              <h2 className="text-lg font-semibold mb-3">
+                Données personnelles et traceurs
+              </h2>
+
               <p className="text-white/85">
-                La plateforme collecte un minimum de données personnelles,
-                strictement nécessaires à son fonctionnement. Aucune donnée n’est
-                vendue ni cédée à des tiers.
+                La Niche Studio est responsable des traitements
+                de données personnelles qu’elle met en œuvre
+                dans le cadre de la gestion de La Baie Vitrée.
               </p>
+
               <p className="text-white/85 mt-2">
-                Pour toute demande (accès, rectification, suppression), écris à :{" "}
+                Certaines fonctionnalités impliquent le
+                traitement de données techniques, de données
+                de consultation ou d’informations communiquées
+                volontairement par les utilisateurs.
+              </p>
+
+              <p className="text-white/85 mt-2">
+                Des prestataires externes interviennent
+                également dans le fonctionnement de la
+                plateforme et peuvent être amenés à traiter
+                certaines données personnelles.
+              </p>
+
+              <p className="text-white/85 mt-2">
+                Conformément à la réglementation applicable,
+                les personnes concernées disposent notamment
+                de droits d’accès, de rectification,
+                d’effacement, de limitation et d’opposition,
+                selon les conditions prévues par cette
+                réglementation.
+              </p>
+
+              <p className="text-white/85 mt-2">
+                Pour toute question ou demande relative
+                aux données personnelles :{" "}
                 <a
                   href="mailto:studiolaniche@gmail.com"
-                  className="underline underline-offset-4 hover:text-gray-300 transition"
+                  className={linkClass}
                 >
                   studiolaniche@gmail.com
+                </a>
+                .
+              </p>
+
+              <p className="text-white/85 mt-2">
+                Les personnes concernées peuvent également
+                introduire une réclamation auprès de la{" "}
+                <a
+                  href="https://www.cnil.fr"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={linkClass}
+                >
+                  Commission nationale de l’informatique
+                  et des libertés (CNIL)
                 </a>
                 .
               </p>
             </section>
 
             {/* Responsabilité */}
+
             <section>
-              <h2 className="text-lg font-semibold mb-3">Responsabilité</h2>
+              <h2 className="text-lg font-semibold mb-3">
+                Responsabilité
+              </h2>
+
               <p className="text-white/85">
-                L’association met en œuvre les moyens raisonnables pour assurer
-                l’accès au site. Elle ne saurait être tenue responsable des
-                interruptions, erreurs, ou dommages résultant de l’utilisation du
-                site, notamment en cas de défaillance technique d’un service tiers.
+                La Niche Studio met en œuvre des moyens
+                raisonnables pour assurer le fonctionnement
+                et l’accessibilité de La Baie Vitrée.
+              </p>
+
+              <p className="text-white/85 mt-2">
+                La disponibilité du site et des œuvres
+                peut toutefois être affectée par des opérations
+                de maintenance, des incidents techniques
+                ou des interruptions de services externes.
+              </p>
+
+              <p className="text-white/85 mt-2">
+                La responsabilité de l’association s’apprécie
+                conformément aux dispositions légales applicables.
               </p>
             </section>
 
             {/* Droit applicable */}
+
             <section>
-              <h2 className="text-lg font-semibold mb-3">Droit applicable</h2>
+              <h2 className="text-lg font-semibold mb-3">
+                Droit applicable
+              </h2>
+
               <p className="text-white/85">
-                Les présentes mentions légales sont soumises au droit français.
+                Les présentes mentions légales sont soumises
+                au droit français.
               </p>
             </section>
+
           </div>
 
-          {/* 🔙 Boutons bas de page */}
+          {/* Navigation */}
+
           <div className="mt-12 flex flex-col sm:flex-row gap-4 justify-between items-center border-t border-white/10 pt-6">
+
             <button
+              type="button"
               onClick={() => navigate(-1)}
               className="px-4 py-2 rounded border border-white/30 hover:bg-white/10 transition text-sm"
             >
               ← Retour
             </button>
 
-            <Link
-              to="/"
-              className="text-sm underline underline-offset-4 hover:text-gray-300 transition"
-            >
+            <Link to="/" className={`text-sm ${linkClass}`}>
               Retour à l’accueil
             </Link>
+
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
