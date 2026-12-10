@@ -134,6 +134,7 @@ export default function AdminFilmEdit() {
           realisateur_1: data.realisateur_1 || "",
           realisateur_2: data.realisateur_2 || "",
           genre: data.genre || "",
+          status: data.status || "",
           duree: data.duree || "",
           synopsis: data.synopsis || "",
           vimeo_id: data.vimeo_id || "",
@@ -270,6 +271,9 @@ export default function AdminFilmEdit() {
 
         genre:
           form.genre.trim() || null,
+
+        status:
+          form.status.trim() || null,
 
         duree:
           form.duree.trim() || null,
@@ -519,6 +523,65 @@ export default function AdminFilmEdit() {
               placeholder="Fiction, documentaire, expérimental…"
               className="w-full rounded-xl border border-white/10 bg-black px-4 py-3 outline-none transition focus:border-white/40"
             />
+          </div>
+
+
+          <div>
+            <label
+              htmlFor="status"
+              className="mb-2 block text-sm text-white/60"
+            >
+              Pastille éditoriale (facultative)
+            </label>
+
+            <input
+              id="status"
+              value={form.status}
+              onChange={(event) =>
+                updateField("status", event.target.value)
+              }
+              placeholder="Nouveauté, Making of, Inédit..."
+              className="w-full rounded-xl border border-white/10 bg-black px-4 py-3 outline-none transition focus:border-white/40"
+            />
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              {[
+                "Nouveauté",
+                "Making of",
+                "Inédit",
+                "Exclusivité",
+                "Coup de cœur",
+              ].map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => updateField("status", tag)}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                    form.status === tag
+                      ? "border-white bg-white text-black"
+                      : "border-white/20 text-white/70 hover:bg-white/10"
+                  }`}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+
+            {form.status.trim() && (
+              <button
+                type="button"
+                onClick={() => updateField("status", "")}
+                className="mt-3 text-xs text-white/50 underline underline-offset-4 hover:text-white"
+              >
+                Supprimer la pastille
+              </button>
+            )}
+
+            <p className="mt-2 text-xs text-white/45">
+              Cette pastille apparaîtra sur la miniature
+              du film dans le catalogue et dans les filtres.
+              Laisser vide pour ne pas afficher de pastille.
+            </p>
           </div>
 
           <div>
