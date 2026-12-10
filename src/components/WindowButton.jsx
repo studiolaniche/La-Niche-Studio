@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from "react";
 import { supabaseVisitor } from "../lib/supabaseVisitor";
-import { getVisitorId, ensureVisitorId } from "../lib/visitor";
+import { getVisitorId, ensureVisitorId, withVisitorRetry } from "../lib/visitor";
 
 export default function WindowButton({ filmId }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -25,12 +25,15 @@ export default function WindowButton({ filmId }) {
         // Aucun identifiant créé lors d'une simple consultation.
         if (!visitorId) return;
 
-        const { data, error } = await supabaseVisitor
-          .from("film_windows")
-          .select("id")
-          .eq("film_id", filmId)
-          .eq("user_id", visitorId)
-          .maybeSingle();
+        const { data, error } = await withVisitorRetry(
+          () => supabaseVisitor
+            .from("film_windows")
+            .select("id")
+            .eq("film_id", filmId)
+            .eq("user_id", visitorId)
+            .maybeSingle(),
+          visitorId
+        );
 
         if (error) throw error;
 
@@ -72,11 +75,14 @@ export default function WindowButton({ filmId }) {
           return;
         }
 
-        const { error } = await supabaseVisitor
-          .from("film_windows")
-          .delete()
-          .eq("film_id", filmId)
-          .eq("user_id", visitorId);
+        const { error } = await withVisitorRetry(
+          () => supabaseVisitor
+            .from("film_windows")
+            .delete()
+            .eq("film_id", filmId)
+            .eq("user_id", visitorId),
+          visitorId
+        );
 
         if (error) throw error;
 
@@ -85,13 +91,16 @@ export default function WindowButton({ filmId }) {
         // Création de la session au premier clic volontaire.
         const visitorId = await ensureVisitorId();
 
-        const { error } = await supabaseVisitor
-          .from("film_windows")
-          .insert({
-            film_id: filmId,
-            user_id: visitorId,
-            session_id: visitorId,
-          });
+        const { error } = await withVisitorRetry(
+          () => supabaseVisitor
+            .from("film_windows")
+            .insert({
+              film_id: filmId,
+              user_id: visitorId,
+              session_id: visitorId,
+            }),
+          visitorId
+        );
 
         if (error) throw error;
 
