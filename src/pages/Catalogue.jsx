@@ -264,7 +264,7 @@ export default function Catalogue() {
                   </button>
                 )}
 
-                <Link to={`/projet/${film.slug || film.id}`}>
+                <Link to={`/film/${film.slug || film.id}`}>
                   <div className="relative aspect-[4/3] w-full overflow-hidden md:aspect-video">
                     <img
                       src={miniature}

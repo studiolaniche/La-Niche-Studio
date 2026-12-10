@@ -641,7 +641,7 @@ function FilmRow({ film, viewsCount, windowsCount }) {
 
       <div className="flex flex-wrap gap-2">
         <Link
-          to={`/projet/${film.slug || film.id}`}
+          to={`/film/${film.slug || film.id}`}
           className="rounded-full border border-white/20 px-4 py-2 text-sm transition hover:bg-white/10"
         >
           Voir

@@ -61,7 +61,7 @@ const router = createBrowserRouter([
       { path: "admin/stats", element: <AdminStats /> },
       { path: "admin/editos/new", element: <AdminEditoNew /> },
       { path: "nouveautes", element: <Nouveautes /> },
-      { path: "projet/:id", element: <Projet /> },
+      { path: "film/:id", element: <Projet /> },
       { path: "participer", element: <Participer /> },
       { path: "login", element: <Login /> },
       { path: "mon-espace", element: <MonEspace /> },

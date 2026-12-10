@@ -1,10 +1,39 @@
 {
   "rewrites": [
-    { "source": "/projet/:slug", "destination": "/api/projet?slug=:slug" },
-    { "source": "/((?!api/).*)", "destination": "/" }
+    {
+      "source": "/film/:slug",
+      "destination": "/api/projet?slug=:slug"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/"
+    }
   ],
   "headers": [
-    { "source": "/miniatures/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
-    { "source": "/edito/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+    {
+      "source": "/miniatures/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/edito/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/projet/:slug",
+      "destination": "/film/:slug",
+      "permanent": true
+    }
   ]
 }

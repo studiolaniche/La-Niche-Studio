@@ -124,7 +124,7 @@ export default async function handler(req, res) {
         `${SITE}/og-image.jpg`;
 
       const canonical =
-        `${SITE}/projet/${encodeURIComponent(film.slug)}`;
+        `${SITE}/film/${encodeURIComponent(film.slug)}`;
 
       html = html
         .replace(

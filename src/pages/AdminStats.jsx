@@ -227,7 +227,7 @@ export default function AdminStats() {
                         </h3>
 
                         <p className="mt-1 text-xs text-white/40">
-                          /projet/{film.slug}
+                          /film/{film.slug}
                         </p>
                       </div>
 

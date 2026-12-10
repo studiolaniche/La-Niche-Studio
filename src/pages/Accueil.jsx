@@ -191,7 +191,7 @@ function getFilmThumbnail(film) {
 }
 
 function getFilmUrl(film) {
-  return `/projet/${film.slug || film.id}`;
+  return `/film/${film.slug || film.id}`;
 }
 
 function getDirectors(film) {

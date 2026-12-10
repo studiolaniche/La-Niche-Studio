@@ -286,7 +286,7 @@ const films = useMemo(() => {
                 <button
                   type="button"
                   onClick={() =>
-                    navigate(`/projet/${currentFilm.slug || currentFilm.id}`)
+                    navigate(`/film/${currentFilm.slug || currentFilm.id}`)
                   }
                   className="rounded-full bg-white px-6 py-3 text-sm font-medium text-black transition hover:bg-white/90"
                 >

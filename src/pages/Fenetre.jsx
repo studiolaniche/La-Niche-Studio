@@ -456,7 +456,7 @@ export default function Fenetre() {
                   .filter(Boolean)
                   .join(" & ");
 
-                const to = `/projet/${
+                const to = `/film/${
                   film.slug || film.id
                 }`;
 
