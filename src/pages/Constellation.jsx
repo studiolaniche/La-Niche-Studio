@@ -1167,7 +1167,9 @@ export default function Constellation() {
     graphSceneRef.current = scene;
     setGraphInstance(instance);
     instance.d3Force("charge")?.strength(-34).distanceMax(180);
-    instance.d3Force("link")?.distance(48).strength(0.55);
+    instance.d3Force("link")
+  ?.distance(link => 25 + (planetSeed(link.id) / (999 / 71)) * 60)
+  .strength(0.35);
     instance.d3Force("lbv-center", centerAttraction());
     instance.d3ReheatSimulation?.();
   }, []);
