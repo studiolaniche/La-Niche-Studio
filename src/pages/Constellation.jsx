@@ -951,18 +951,18 @@ function NodeDetails({ node, network, onSelect, onClose }) {
 const STAR_FADE_MS = 320;
 
 function initialAppearance() {
-  return { selectedId: null, hasSelection: false, neighbors: new Set(), q: "" };
+  return { selectedId: null, hasSelection: false, neighbors: new Set(), q: "", hoveredGroup: null };
 }
 
 function starTarget(node, state) {
   const active = state.selectedId === node.id;
   const neighbor = state.hasSelection && state.neighbors.has(node.id);
-  const dim = state.hasSelection
+  const dim = state.hoveredGroup ? node.group !== state.hoveredGroup : state.hasSelection
     ? !neighbor
     : Boolean(state.q && !normalize(node.name).includes(state.q));
   const diameter = (node.type === "film" ? 16.5 : 10 + Math.min(2.5, node.degree * 0.6))
     * (active ? 1.48 : neighbor ? 1.15 : 1);
-  return { opacity: dim ? (state.hasSelection ? 0.065 : 0.12) : 1, diameter };
+  return { opacity: dim ? (state.hoveredGroup ? 0.035 : state.hasSelection ? 0.065 : 0.12) : 1, diameter };
 }
 
 function sampleStar(transition, now) {
@@ -1035,8 +1035,8 @@ function beamStyle(link, state) {
   const active = state.hasSelection && (from === state.selectedId || to === state.selectedId);
   return {
     tint: active ? "#FFDA99" : "#729EFF",
-    power: state.hasSelection ? (active ? 1.05 : 0.055) : 0.72,
-    pulse: active ? 1 : 0,
+    power: state.hoveredGroup ? 0.035 : state.hasSelection ? (active ? 1.05 : 0.055) : 0.72,
+    pulse: active && !state.hoveredGroup ? 1 : 0,
   };
 }
 function positionBeam(beam, { start, end }) {
@@ -1074,6 +1074,8 @@ function PanelIcon({ open }) {
 export default function Constellation() {
   const { snapshot, error, connected, refreshing, refresh } = useLiveNetwork();
   const [role, setRole] = useState("");
+  const [hoveredGroup, setHoveredGroup] = useState(null);
+  const [excludedGroups, setExcludedGroups] = useState(() => new Set());
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(null);
   const [expanded, setExpanded] = useState(false);
@@ -1231,7 +1233,13 @@ export default function Constellation() {
     };
   }, [ambientMotion, graphInstance]);
   const fullNetwork = useMemo(() => buildNetwork(snapshot), [snapshot]);
-  const network = useMemo(() => role ? buildNetwork(snapshot, role) : fullNetwork, [role, snapshot, fullNetwork]);
+  const roleNetwork = useMemo(() => role ? buildNetwork(snapshot, role) : fullNetwork, [role, snapshot, fullNetwork]);
+  const network = useMemo(() => {
+    if (!excludedGroups.size) return roleNetwork;
+    const nodes = roleNetwork.nodes.filter(node => !excludedGroups.has(node.group));
+    const ids = new Set(nodes.map(node => node.id));
+    return { nodes, links: roleNetwork.links.filter(link => ids.has(link.source) && ids.has(link.target)) };
+  }, [roleNetwork, excludedGroups]);
   const personFilms = useMemo(() => filmsByPerson(fullNetwork), [fullNetwork]);
   const roleOptions = useMemo(() => [...new Set(fullNetwork.links.flatMap(link => link.roles))]
     .sort((a, b) => roleLabel(a).localeCompare(roleLabel(b), "fr")), [fullNetwork]);
@@ -1362,7 +1370,7 @@ export default function Constellation() {
   // Réappliquer le fondu aux objets réellement présents dans la scène.
   // La transition continue même lorsque le moteur physique s'est arrêté.
   useLayoutEffect(() => {
-    const next = { selectedId, hasSelection: Boolean(selectedNode), neighbors: selectedNeighbors, q };
+    const next = { selectedId, hasSelection: Boolean(selectedNode), neighbors: selectedNeighbors, q, hoveredGroup };
     const previous = appearance.current;
     const now = performance.now();
     const duration = reducedMotion.current ? 0 : STAR_FADE_MS;
@@ -1395,7 +1403,7 @@ export default function Constellation() {
     }
     update(now);
     return () => { stopped = true; if (frame !== undefined) cancelAnimationFrame(frame); };
-  }, [selectedId, selectedNode, selectedNeighbors, q, graphData, paintStar]);
+  }, [selectedId, selectedNode, selectedNeighbors, q, hoveredGroup, graphData, paintStar]);
 
   const hasSelection = Boolean(selectedNode);
   const linkColor = useCallback(link => {
@@ -1422,6 +1430,7 @@ export default function Constellation() {
   function selectNode(id) {
     const node = fullNetwork.nodes.find(n => n.id === id);
     if (!node) return;
+    if (excludedGroups.has((roleNetwork.nodes.find(n => n.id === id) || node).group)) return;
     // Un film sélectionné affiche son générique complet, même après un filtre métier.
     if (!network.nodes.some(n => n.id === id) || (node.type === "film" && role)) {
       setRole("");
@@ -1441,7 +1450,7 @@ export default function Constellation() {
   function selectFromGraph(node) {
     if (node.type === "personne") {
       const films = personFilms.get(node.id) || [];
-      if (films.length === 1) {
+      if (films.length === 1 && network.nodes.some(n => n.id === films[0])) {
         selectNode(films[0]);
         return;
       }
@@ -1627,14 +1636,30 @@ export default function Constellation() {
 
         {!listMode && <div className={`pointer-events-none absolute bottom-3 left-3 right-3 z-10 sm:bottom-5 sm:left-5 ${panelOpen ? "max-md:hidden md:right-[380px]" : "md:right-5"}`}>
           {selectedNode && <div className="mb-3 inline-block max-w-full rounded border border-white/15 bg-black/80 px-3 py-2 text-sm font-bold backdrop-blur-md" style={{ color: selectedNode.color }}>{selectedNode.name}</div>}
-          <div className="inline-flex max-w-full flex-wrap gap-x-4 gap-y-2 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-[10px] text-white/85 backdrop-blur-md sm:text-xs">
-            {Object.values(PALETTE).map(item => (
-              <span key={item.label} className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color, boxShadow: `0 0 9px ${item.color}70` }} />{item.label}
-              </span>
-            ))}
+          <div className="pointer-events-auto inline-flex max-w-full flex-wrap gap-x-4 gap-y-2 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-[10px] text-white/85 backdrop-blur-md sm:text-xs">
+            {Object.entries(PALETTE).map(([group, item]) => {
+              const excluded = excludedGroups.has(group);
+              return <button key={group} type="button" aria-pressed={!excluded}
+                title={`${excluded ? "Afficher" : "Masquer"} : ${item.label}`}
+                onPointerEnter={event => { if (event.pointerType === "mouse" && !excluded) setHoveredGroup(group); }}
+                onPointerLeave={() => setHoveredGroup(null)}
+                onBlur={() => setHoveredGroup(null)}
+                onClick={() => {
+                  holdDrift();
+                  setHoveredGroup(null);
+                  if (!excluded && selectedNode?.group === group) setSelectedId(null);
+                  setExcludedGroups(current => {
+                    const next = new Set(current);
+                    if (next.has(group)) next.delete(group); else next.add(group);
+                    return next;
+                  });
+                }}
+                className={`flex cursor-pointer items-center gap-1.5 rounded transition-opacity focus-visible:outline focus-visible:outline-[#FFB800] ${excluded ? "opacity-35 line-through" : hoveredGroup && hoveredGroup !== group ? "opacity-50" : "opacity-100"}`}>
+                <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color, boxShadow: excluded ? "none" : `0 0 9px ${item.color}70` }} />{item.label}
+              </button>;
+            })}
           </div>
-          <p className="ml-3 mt-2 hidden text-[10px] text-white/50 sm:block">Glisser pour tourner · zoomer à la molette · cliquer sur une étoile. La dérive reprend doucement après 1,8 s d’inactivité.</p>
+          <p className="ml-3 mt-2 hidden text-[10px] text-white/50 sm:block">Survoler une catégorie pour la mettre en évidence · cliquer pour la masquer ou la réafficher. Glisser pour tourner · zoomer à la molette. La dérive reprend doucement après 1,8 s d’inactivité.</p>
         </div>}
 
         <aside ref={panelRef} id="constellation-explorer" aria-label="Explorer le réseau"
