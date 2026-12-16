@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import Player from "@vimeo/player";
+import { Link } from "react-router-dom";
 
 function formatTime(value) {
   const n = Math.max(0, Math.floor(Number(value) || 0));
@@ -19,7 +20,82 @@ function Icon({ name, size = 22 }) {
   </svg>;
 }
 
-export default function VimeoCustomPlayer({ vimeoId, vimeoHash = "", poster, title = "Vidéo" }) {
+function EndScreen({ recommendations, loading, onReplay, onNavigate }) {
+  return (
+    <section
+      aria-label="Suggestions de films"
+      className="absolute inset-0 z-30 flex flex-col overflow-y-auto bg-black p-4 text-white sm:p-8 lg:p-12"
+    >
+      <div className="mx-auto my-auto w-full max-w-4xl">
+        <div className="mb-4 flex flex-wrap items-center gap-3 sm:mb-6">
+          <span aria-hidden="true" className="grid h-8 w-8 shrink-0 grid-cols-2 grid-rows-2 gap-0.5 border-2 border-[#FFB800] p-0.5 sm:h-10 sm:w-10">
+            <span className="border border-[#FFB800]" />
+            <span className="border border-[#FFB800]" />
+            <span className="border border-[#FFB800]" />
+            <span className="border border-[#FFB800]" />
+          </span>
+          <h2 className="text-xl font-bold tracking-tight sm:text-3xl lg:text-4xl">
+            Et si on ouvrait une autre fenêtre ?
+          </h2>
+        </div>
+
+        {loading ? (
+          <p role="status" className="py-4 text-sm text-white/65">Recherche de films…</p>
+        ) : recommendations.length > 0 ? (
+          <div className="grid grid-cols-3 gap-2 sm:gap-4">
+            {recommendations.map(film => (
+              <Link
+                key={film.id}
+                to={`../${encodeURIComponent(film.slug)}`}
+                relative="path"
+                onClick={onNavigate}
+                className="group min-w-0 border border-white/20 text-left transition-colors hover:border-[#FFB800] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFB800]"
+              >
+                <div className="relative aspect-video overflow-hidden bg-white/10">
+                  <img
+                    src={film.thumbnail}
+                    alt=""
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none"
+                    onError={e => {
+                      if (!e.currentTarget.src.endsWith("/miniatures/placeholder.jpg")) {
+                        e.currentTarget.src = "/miniatures/placeholder.jpg";
+                      }
+                    }}
+                  />
+                  <span aria-hidden="true" className="absolute bottom-1 right-1 flex h-6 w-6 items-center justify-center bg-[#FFB800] text-black sm:h-8 sm:w-8">
+                    <Icon name="play" size={16} />
+                  </span>
+                </div>
+                <div className="p-2 sm:p-3">
+                  {film.reason && <p className="mb-1 text-[9px] font-bold uppercase text-[#FFB800] sm:text-xs">{film.reason}</p>}
+                  <h3 className="break-words text-xs font-bold leading-tight sm:text-base">{film.titre}</h3>
+                  <p className="mt-1 break-words text-[10px] leading-tight text-white/65 sm:text-xs">
+                    {[film.realisateur_1, film.realisateur_2].filter(Boolean).join(" & ")}
+                    {film.annee ? ` · ${film.annee}` : ""}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/20 pt-4 sm:mt-8 sm:pt-5">
+          <button type="button" onClick={onReplay} className="flex items-center gap-2 bg-[#FFB800] px-3 py-2 text-xs font-bold text-black hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white sm:px-5 sm:py-3 sm:text-sm">
+            <Icon name="play" size={16} /> Revoir le film
+          </button>
+          <Link to="/catalogue" onClick={onNavigate} className="border border-white/30 px-3 py-2 text-xs font-bold hover:bg-white hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFB800] sm:px-5 sm:py-3 sm:text-sm">
+            Explorer le catalogue ↗
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function VimeoCustomPlayer({
+  vimeoId, vimeoHash = "", poster, title = "Vidéo",
+  recommendations = [], recommendationsLoading = false,
+}) {
   const wrapper = useRef(null);
   const host = useRef(null);
   const player = useRef(null);
@@ -35,6 +111,7 @@ export default function VimeoCustomPlayer({ vimeoId, vimeoHash = "", poster, tit
   const pointerMoved = useRef(false);
   const [seeking, setSeeking] = useState(false);
   const [started, setStarted] = useState(false);
+  const [ended, setEnded] = useState(false);
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
@@ -82,7 +159,33 @@ export default function VimeoCustomPlayer({ vimeoId, vimeoHash = "", poster, tit
     const on = (event, fn) => p.on(event, data => { if (alive) fn(data); });
     on("play", () => { setPlaying(true); setBuffering(false); setError(""); });
     on("pause", () => { setPlaying(false); setBuffering(false); });
-    on("ended", () => { setPlaying(false); setBuffering(false); });
+    on("ended", () => {
+      // Masquer immédiatement toute interface native de fin de vidéo.
+      iframe.style.visibility = "hidden";
+      iframe.style.pointerEvents = "none";
+      if (document.fullscreenElement === iframe) {
+        document.exitFullscreen().catch(() => {});
+      } else if (document.webkitFullscreenElement === iframe) {
+        document.webkitExitFullscreen?.();
+      }
+
+      alive = false;
+      clearTimeout(timeout);
+      clearTimeout(timer.current);
+      clearTimeout(seekSpinner.current);
+      seekVersion.current++;
+      queuedSeek.current = null;
+      pendingSeek.current = false;
+      dragging.current = false;
+      setPlaying(false);
+      setBuffering(false);
+      setSeeking(false);
+      setReady(false);
+      setError("");
+      setEnded(true);
+      // Le nettoyage de l'effet détruit l'iframe Vimeo.
+      setStarted(false);
+    });
     on("bufferstart", () => setBuffering(true));
     on("bufferend", () => setBuffering(false));
     on("timeupdate", d => { if (!pendingSeek.current && !dragging.current) setTime(d.seconds); setDuration(d.duration); });
@@ -160,6 +263,25 @@ export default function VimeoCustomPlayer({ vimeoId, vimeoHash = "", poster, tit
       else if (player.current) await player.current.requestFullscreen();
     } catch (e) { console.error(e); try { await player.current?.requestFullscreen(); } catch { setError("Plein écran indisponible sur ce navigateur."); } }
   }
+  function replay() {
+    setEnded(false);
+    setReady(false);
+    setTime(0);
+    setDraft(null);
+    setError("");
+    setBuffering(true);
+    setStarted(true);
+    wrapper.current?.focus();
+  }
+
+  function exitFullscreenForNavigation() {
+    if (document.fullscreenElement === wrapper.current) {
+      document.exitFullscreen().catch(() => {});
+    } else if (document.webkitFullscreenElement === wrapper.current) {
+      document.webkitExitFullscreen?.();
+    }
+  }
+
   function keyboard(e) {
     if (e.target !== wrapper.current || !ready || e.altKey || e.ctrlKey || e.metaKey) return;
     const actions = { " ": togglePlay, ArrowLeft: () => skip(-10), ArrowRight: () => skip(10), f: toggleFullscreen, m: toggleMute };
@@ -169,8 +291,15 @@ export default function VimeoCustomPlayer({ vimeoId, vimeoHash = "", poster, tit
   const percent = duration ? Math.min(100, position / duration * 100) : 0;
   const button = "flex h-10 min-w-9 shrink-0 items-center justify-center px-1 text-white hover:text-[#FFB800] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFB800] disabled:opacity-40";
   return (
-    <div ref={wrapper} tabIndex={0} role="region" aria-label={`Lecteur : ${title}`} onKeyDown={e => { reveal(); keyboard(e); }} onPointerMove={reveal} onPointerDown={reveal} onFocus={reveal} className={`relative aspect-video w-full overflow-hidden bg-black outline-none focus-visible:ring-2 focus-visible:ring-[#FFB800] ${fullscreen ? "h-full" : ""}`}>
-      {!started ? <button type="button" aria-label={`Regarder ${title}`} onClick={() => { setStarted(true); setBuffering(true); wrapper.current?.focus(); }} className="group absolute inset-0 flex h-full w-full items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#FFB800]">
+    <div ref={wrapper} tabIndex={0} role="region" aria-label={`Lecteur : ${title}`} onKeyDown={e => { reveal(); keyboard(e); }} onPointerMove={reveal} onPointerDown={reveal} onFocus={reveal} className={`relative aspect-video w-full overflow-hidden bg-black outline-none focus-visible:ring-2 focus-visible:ring-[#FFB800] ${fullscreen ? "h-full" : ended ? "min-h-[320px] sm:min-h-[380px] md:min-h-0" : ""}`}>
+      {ended ? (
+        <EndScreen
+          recommendations={recommendations}
+          loading={recommendationsLoading}
+          onReplay={replay}
+          onNavigate={exitFullscreenForNavigation}
+        />
+      ) : !started ? <button type="button" aria-label={`Regarder ${title}`} onClick={() => { setStarted(true); setBuffering(true); wrapper.current?.focus(); }} className="group absolute inset-0 flex h-full w-full items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#FFB800]">
         {poster && <img src={poster} alt="" className="absolute inset-0 h-full w-full object-cover" />}
         <span className="absolute inset-0 bg-black/10 transition-colors group-hover:bg-black/20" />
         <span className="relative flex h-14 w-14 items-center justify-center bg-[#FFB800] text-black transition-colors group-hover:bg-white sm:h-20 sm:w-20"><Icon name="play" size={32} /></span>

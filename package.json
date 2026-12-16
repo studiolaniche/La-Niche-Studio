@@ -25,6 +25,7 @@
     "react": "^19.1.1",
     "react-countup": "^6.5.3",
     "react-dom": "^19.1.1",
+    "react-force-graph-3d": "^1.29.3",
     "react-router-dom": "^7.9.3"
   },
   "devDependencies": {

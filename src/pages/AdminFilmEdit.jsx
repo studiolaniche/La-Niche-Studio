@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import FilmCreditsEditor, { prepareFilmCredits, saveFilmWithCredits, loadFilmCredits } from "../components/FilmCreditsEditor";
 
 const IMAGE_TYPES = [
   "image/jpeg",
@@ -99,12 +100,17 @@ export default function AdminFilmEdit() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [credits, setCredits] = useState([]);
+  const [creditsReady, setCreditsReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadFilm() {
       setLoading(true);
+      setForm(null);
+      setCredits([]);
+      setCreditsReady(false);
       setMessage("");
 
       const { data, error } = await supabase
@@ -126,13 +132,23 @@ export default function AdminFilmEdit() {
         return;
       }
 
+      let filmCredits;
+      try {
+        filmCredits = await loadFilmCredits(data);
+      } catch (e) {
+        if (!cancelled) {
+          setMessage(`Impossible de charger le générique : ${e.message}`);
+          setLoading(false);
+        }
+        return;
+      }
+
       if (!cancelled) {
+        setCredits(filmCredits);
         setForm({
           ...data,
           titre: data.titre || "",
           annee: data.annee || "",
-          realisateur_1: data.realisateur_1 || "",
-          realisateur_2: data.realisateur_2 || "",
           genre: data.genre || "",
           status: data.status || "",
           duree: data.duree || "",
@@ -199,6 +215,14 @@ export default function AdminFilmEdit() {
 
     setMessage("");
 
+    if (!creditsReady || saving) return;
+    try {
+      prepareFilmCredits(credits);
+    } catch (error) {
+      setMessage(error.message);
+      return;
+    }
+
     if (!form.titre.trim()) {
       setMessage("Le titre du film est obligatoire.");
       return;
@@ -246,7 +270,7 @@ export default function AdminFilmEdit() {
         });
       }
 
-      const slug = slugify(form.titre);
+      const slug = form.slug || slugify(form.titre);
 
       if (!slug) {
         throw new Error(
@@ -262,12 +286,6 @@ export default function AdminFilmEdit() {
         annee: form.annee
           ? Number(form.annee)
           : null,
-
-        realisateur_1:
-          form.realisateur_1.trim() || null,
-
-        realisateur_2:
-          form.realisateur_2.trim() || null,
 
         genre:
           form.genre.trim() || null,
@@ -308,14 +326,12 @@ export default function AdminFilmEdit() {
           new Date().toISOString(),
       };
 
-      const { error: updateError } = await supabase
-        .from("films")
-        .update(updatedFilm)
-        .eq("id", id);
-
-      if (updateError) {
-        throw new Error(updateError.message);
-      }
+      await saveFilmWithCredits({
+        filmId: id,
+        film: updatedFilm,
+        credits,
+        expectedUpdatedAt: form.updated_at || null,
+      });
 
       navigate("/admin");
     } catch (error) {
@@ -459,49 +475,12 @@ export default function AdminFilmEdit() {
             </div>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-2">
-            <div>
-              <label
-                htmlFor="realisateur-1"
-                className="mb-2 block text-sm text-white/60"
-              >
-                Réalisateur·ice 1
-              </label>
-
-              <input
-                id="realisateur-1"
-                value={form.realisateur_1}
-                onChange={(event) =>
-                  updateField(
-                    "realisateur_1",
-                    event.target.value
-                  )
-                }
-                className="w-full rounded-xl border border-white/10 bg-black px-4 py-3 outline-none transition focus:border-white/40"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="realisateur-2"
-                className="mb-2 block text-sm text-white/60"
-              >
-                Réalisateur·ice 2
-              </label>
-
-              <input
-                id="realisateur-2"
-                value={form.realisateur_2}
-                onChange={(event) =>
-                  updateField(
-                    "realisateur_2",
-                    event.target.value
-                  )
-                }
-                className="w-full rounded-xl border border-white/10 bg-black px-4 py-3 outline-none transition focus:border-white/40"
-              />
-            </div>
-          </div>
+          <FilmCreditsEditor
+            credits={credits}
+            onChange={setCredits}
+            onReadyChange={setCreditsReady}
+            disabled={saving}
+          />
 
           <div>
             <label
@@ -827,7 +806,7 @@ export default function AdminFilmEdit() {
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || !creditsReady}
             className="w-full rounded-xl bg-white px-5 py-3 font-semibold text-black transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving

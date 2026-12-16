@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import FilmCreditsEditor, { prepareFilmCredits, saveFilmWithCredits } from "../components/FilmCreditsEditor";
 
 const IMAGE_TYPES = [
   "image/jpeg",
@@ -90,8 +91,6 @@ export default function AdminFilmNew() {
   const [form, setForm] = useState({
     titre: "",
     annee: "",
-    realisateur_1: "",
-    realisateur_2: "",
     genre: "",
     status: "",
     duree: "",
@@ -106,6 +105,8 @@ export default function AdminFilmNew() {
 
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [credits, setCredits] = useState([]);
+  const [creditsReady, setCreditsReady] = useState(false);
 
   function updateField(field, value) {
     setForm((currentForm) => ({
@@ -118,6 +119,14 @@ export default function AdminFilmNew() {
     event.preventDefault();
 
     setMessage("");
+
+    if (!creditsReady || loading) return;
+    try {
+      prepareFilmCredits(credits);
+    } catch (error) {
+      setMessage(error.message);
+      return;
+    }
 
     if (!form.titre.trim()) {
       setMessage("Le titre du film est obligatoire.");
@@ -176,12 +185,6 @@ export default function AdminFilmNew() {
           ? Number(form.annee)
           : null,
 
-        realisateur_1:
-          form.realisateur_1.trim() || null,
-
-        realisateur_2:
-          form.realisateur_2.trim() || null,
-
         genre:
           form.genre.trim() || null,
 
@@ -218,13 +221,7 @@ export default function AdminFilmNew() {
           form.is_published,
       };
 
-      const { error: insertError } = await supabase
-        .from("films")
-        .insert(filmData);
-
-      if (insertError) {
-        throw new Error(insertError.message);
-      }
+      await saveFilmWithCredits({ film: filmData, credits });
 
       navigate("/admin");
     } catch (error) {
@@ -340,49 +337,12 @@ export default function AdminFilmNew() {
             </div>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-2">
-            <div>
-              <label
-                htmlFor="realisateur-1"
-                className="mb-2 block text-sm text-white/60"
-              >
-                Réalisateur·ice 1
-              </label>
-
-              <input
-                id="realisateur-1"
-                value={form.realisateur_1}
-                onChange={(event) =>
-                  updateField(
-                    "realisateur_1",
-                    event.target.value
-                  )
-                }
-                className="w-full rounded-xl border border-white/10 bg-black px-4 py-3 outline-none transition focus:border-white/40"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="realisateur-2"
-                className="mb-2 block text-sm text-white/60"
-              >
-                Réalisateur·ice 2
-              </label>
-
-              <input
-                id="realisateur-2"
-                value={form.realisateur_2}
-                onChange={(event) =>
-                  updateField(
-                    "realisateur_2",
-                    event.target.value
-                  )
-                }
-                className="w-full rounded-xl border border-white/10 bg-black px-4 py-3 outline-none transition focus:border-white/40"
-              />
-            </div>
-          </div>
+          <FilmCreditsEditor
+            credits={credits}
+            onChange={setCredits}
+            onReadyChange={setCreditsReady}
+            disabled={loading}
+          />
 
           <div>
             <label
@@ -659,7 +619,7 @@ export default function AdminFilmNew() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || !creditsReady}
             className="w-full rounded-xl bg-white px-5 py-3 font-semibold text-black transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading
