@@ -34,6 +34,7 @@ import Participer from "./pages/Participer.jsx";
 import Fenetre from "./pages/Fenetre.jsx";
 import CGU from "./pages/CGU.jsx";
 import MentionsLegales from "./pages/MentionsLegales.jsx";
+import Constellation from "./pages/Constellation.jsx";
 
 const queryClient = new QueryClient();
 
@@ -51,7 +52,7 @@ const router = createBrowserRouter([
     element: <App />,
     children: [
       { index: true, element: <Accueil /> },
-
+      { path: "constellation", element: <Constellation /> },
       { path: "catalogue", element: <Catalogue /> },
       { path: "admin", element: <Admin /> },
       { path: "admin/films/new", element: <AdminFilmNew /> },

@@ -1,10 +1,10 @@
-
 import { useState } from "react";
 import { Outlet, Link, NavLink } from "react-router-dom";
 
 const navigation = [
   { to: "/nouveautes", label: "Nouveautés" },
   { to: "/catalogue", label: "Catalogue" },
+  { to: "/constellation", label: "La Constellation" },
   { to: "/a-propos", label: "À propos" },
 ];
 
@@ -235,6 +235,13 @@ export default function App() {
                 className="hover:text-[#FFB800]"
               >
                 Nouveautés ↗
+              </Link>
+
+              <Link
+                to="/constellation"
+                className="hover:text-[#FFB800]"
+              >
+                La Constellation ↗
               </Link>
 
               <Link
