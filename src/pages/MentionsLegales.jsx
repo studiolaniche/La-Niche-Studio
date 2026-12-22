@@ -1,4 +1,3 @@
-
 import { Link, useNavigate } from "react-router-dom";
 import Breadcrumb from "../components/Breadcrumb";
 
@@ -36,7 +35,7 @@ export default function MentionsLegales() {
           </h1>
 
           <p className="text-sm text-white/60 mb-8">
-            Dernière mise à jour : 9 décembre 2026
+            Dernière mise à jour : 22 décembre 2026
           </p>
 
           <div className="space-y-8 leading-relaxed">
@@ -62,11 +61,13 @@ export default function MentionsLegales() {
                 </InfoRow>
 
                 <InfoRow label="Numéro RNA">
-                  [À compléter]
+                  W381028272
                 </InfoRow>
 
                 <InfoRow label="Téléphone">
-                  [À compléter]
+                  <a href="tel:+33786375542" className={linkClass}>
+                    07 86 37 55 42
+                  </a>
                 </InfoRow>
 
                 <InfoRow label="Email">
@@ -108,12 +109,12 @@ export default function MentionsLegales() {
               </h2>
 
               <div className="space-y-3">
-                <InfoRow label="Responsable">
-                  [Nom et prénom]
+                <InfoRow label="Directeur de la publication">
+                  Martin Boymond
                 </InfoRow>
 
                 <InfoRow label="Fonction">
-                  [Fonction au sein de l’association]
+                  Président
                 </InfoRow>
 
                 <InfoRow label="Contact">
@@ -147,8 +148,17 @@ export default function MentionsLegales() {
                   États-Unis
                 </InfoRow>
 
-                <InfoRow label="Téléphone">
-                  [Numéro officiel à confirmer]
+                {/* Source : https://vercel.com/legal/dmca-policy
+                    Confirmer auprès de Vercel le numéro à utiliser
+                    pour les mentions légales françaises. */}
+                <InfoRow label="Téléphone (droits d’auteur)">
+                  <a href="tel:+15592887060" className={linkClass}>
+                    +1 559 288 7060
+                  </a>
+                  <span className="block text-sm text-white/60">
+                    Contact officiel de l’agent chargé des signalements
+                    relatifs aux droits d’auteur.
+                  </span>
                 </InfoRow>
 
                 <InfoRow label="Site internet">
@@ -188,28 +198,45 @@ export default function MentionsLegales() {
               </p>
 
               <div className="space-y-3">
-                <InfoRow label="Diffusion vidéo">
+                {/* Source : https://vimeo.com/legal/transparency/impressum */}
+                <InfoRow label="Hébergement et diffusion vidéo">
                   <a
                     href="https://vimeo.com"
                     target="_blank"
                     rel="noopener noreferrer"
                     className={linkClass}
                   >
-                    Vimeo
+                    Vimeo.com, Inc.
+                  </a>
+                  <br />
+                  330 West 34th Street, 10e étage
+                  <br />
+                  New York, NY 10001, États-Unis
+                  <br />
+                  <a href="tel:+12123147457" className={linkClass}>
+                    +1 212 314 7457
                   </a>
                 </InfoRow>
 
-                <InfoRow label="Base de données">
+                {/* Source : https://supabase.com/terms
+                    Entité standard hors AWS Marketplace, à vérifier
+                    sur le contrat ou la facture de l’association. */}
+                <InfoRow label="Base de données et stockage">
                   <a
                     href="https://supabase.com"
                     target="_blank"
                     rel="noopener noreferrer"
                     className={linkClass}
                   >
-                    Supabase
+                    Supabase Pte. Ltd.
                   </a>
+                  <br />
+                  65 Chulia Street #38-02/03, OCBC Centre
+                  <br />
+                  Singapour 049513
                 </InfoRow>
 
+                {/* Source : https://info.helloasso.com/mentions-legales */}
                 <InfoRow label="Collecte des dons">
                   <a
                     href="https://www.helloasso.com"
@@ -217,10 +244,18 @@ export default function MentionsLegales() {
                     rel="noopener noreferrer"
                     className={linkClass}
                   >
-                    HelloAsso
+                    HelloAsso SAS
                   </a>
+                  <br />
+                  Cité Numérique, 2 rue Marc Sangnier
+                  <br />
+                  33130 Bègles, France
                 </InfoRow>
 
+                {/* Adresse publiée dans le registre américain DPF :
+                    https://www.dataprivacyframework.gov/participant/7240
+                    À confirmer auprès de Formspree ; cette référence
+                    ne signifie pas que le prestataire est certifié DPF. */}
                 <InfoRow label="Formulaire de contact">
                   <a
                     href="https://formspree.io"
@@ -228,8 +263,12 @@ export default function MentionsLegales() {
                     rel="noopener noreferrer"
                     className={linkClass}
                   >
-                    Formspree
+                    Formspree, Inc.
                   </a>
+                  <br />
+                  21750 Hardy Oak Blvd, Ste 104 #26968
+                  <br />
+                  San Antonio, TX 78258, États-Unis
                 </InfoRow>
               </div>
 
@@ -267,8 +306,11 @@ export default function MentionsLegales() {
               </p>
 
               <p className="text-white/85 mt-2">
-                Les dons ne donnent pas droit à une réduction
-                d’impôt.
+                Aucun avantage fiscal n’est garanti au titre
+                des dons effectués via La Baie Vitrée.
+                L’éventuelle éligibilité à une réduction d’impôt
+                dépend des conditions prévues par la législation
+                fiscale applicable.
               </p>
 
               <p className="text-white/60 text-sm mt-3">
@@ -366,6 +408,29 @@ export default function MentionsLegales() {
               </p>
             </section>
 
+            {/* Droit de réponse */}
+            <section>
+              <h2 className="text-lg font-semibold mb-3">
+                Droit de réponse
+              </h2>
+
+              <p className="text-white/85">
+                Toute personne nommée ou désignée sur La Baie Vitrée
+                peut exercer un droit de réponse dans les conditions
+                prévues à l’article 1-1 de la loi du 21 juin 2004
+                pour la confiance dans l’économie numérique.
+              </p>
+
+              <p className="text-white/85 mt-2">
+                La demande peut être adressée au directeur de la
+                publication, au siège de l’association, par un moyen
+                permettant d’établir sa réception. Elle identifie
+                le contenu concerné et comporte le texte de la
+                réponse demandée. Les demandes sont traitées dans
+                les délais et conditions prévus par la loi.
+              </p>
+            </section>
+
             {/* Données personnelles */}
 
             <section>
@@ -380,26 +445,39 @@ export default function MentionsLegales() {
               </p>
 
               <p className="text-white/85 mt-2">
-                Certaines fonctionnalités impliquent le
-                traitement de données techniques, de données
-                de consultation ou d’informations communiquées
+                Certaines fonctionnalités impliquent le traitement
+                de données techniques et de consultation,
+                d’identifiants de session utilisés notamment pour
+                Ma fenêtre, ainsi que d’informations communiquées
                 volontairement par les utilisateurs.
               </p>
 
               <p className="text-white/85 mt-2">
-                Des prestataires externes interviennent
-                également dans le fonctionnement de la
-                plateforme et peuvent être amenés à traiter
-                certaines données personnelles.
+                Les fiches des films et La Constellation présentent
+                également des informations relatives aux personnes
+                créditées dans les œuvres et à leurs collaborations
+                artistiques et professionnelles. Les personnes
+                concernées peuvent contacter l’association pour
+                exercer leurs droits ou signaler une information
+                inexacte.
+              </p>
+
+              <p className="text-white/85 mt-2">
+                Des prestataires externes interviennent dans le
+                fonctionnement de la plateforme et peuvent traiter
+                certaines données personnelles, y compris dans
+                des pays situés hors de l’Espace économique européen.
               </p>
 
               <p className="text-white/85 mt-2">
                 Conformément à la réglementation applicable,
                 les personnes concernées disposent notamment
                 de droits d’accès, de rectification,
-                d’effacement, de limitation et d’opposition,
-                selon les conditions prévues par cette
-                réglementation.
+                d’effacement, de limitation, de portabilité et
+                d’opposition, selon les conditions prévues par
+                cette réglementation. Lorsqu’un traitement repose
+                sur le consentement, celui-ci peut être retiré
+                à tout moment.
               </p>
 
               <p className="text-white/85 mt-2">
@@ -426,6 +504,15 @@ export default function MentionsLegales() {
                   Commission nationale de l’informatique
                   et des libertés (CNIL)
                 </a>
+                .
+              </p>
+
+              <p className="text-white/60 text-sm mt-3">
+                Pour en savoir plus sur les traitements de données
+                et l’utilisation des traceurs :{" "}
+                <Link to="/confidentialite" className={linkClass}>
+                  consulter la politique de confidentialité
+                </Link>
                 .
               </p>
             </section>

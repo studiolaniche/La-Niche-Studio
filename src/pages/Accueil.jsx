@@ -458,7 +458,6 @@ function FilmHero({ film }) {
 }
 
 function MobileNavigationLink({
-  number,
   title,
   description,
   to,
@@ -470,24 +469,20 @@ function MobileNavigationLink({
       className={`
         group
         grid
-        grid-cols-[2.5rem_1fr_auto]
+        grid-cols-[1fr_auto]
         items-start
-        gap-3
+        gap-4
         px-5
         py-7
         ${last ? "" : "border-b border-white/10"}
       `}
     >
-      <span className="pt-1 text-[10px] font-semibold text-white/30">
-        {number}
-      </span>
-
       <span>
         <span className="block text-2xl font-black tracking-tight text-white">
           {title}
         </span>
 
-        <span className="mt-2 block max-w-[16rem] text-xs leading-relaxed text-white/45">
+        <span className="mt-2 block text-xs leading-relaxed text-white/45">
           {description}
         </span>
       </span>
