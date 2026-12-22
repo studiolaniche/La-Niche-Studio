@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, EquirectangularReflectionMapping, Float32BufferAttribute, Mesh, MeshBasicMaterial, Points, ShaderMaterial, SRGBColorSpace, SphereGeometry, Sprite, SpriteMaterial, Vector3 } from "three";
+import { Link, useSearchParams } from "react-router-dom";
+import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, NormalBlending, Points, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, Vector3 } from "three";
 import { supabase } from "../lib/supabaseClient";
 
 const ForceGraph3D = lazy(() => import("react-force-graph-3d"));
@@ -75,6 +75,13 @@ async function fetchSnapshot(signal) {
 
 // Les données de la figure ne proviennent que du catalogue publié.
 // Une connexion film/personne peut contenir plusieurs fonctions.
+// Les liens profonds utilisent l'UUID du générique, jamais le nom affiché.
+function resolvePersonLink(network, value) {
+  const id=String(value||"").trim().toLowerCase();
+  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id))return null;
+  return network.nodes.find(node=>node.type==="personne" && String(node.dbId).toLowerCase()===id)||null;
+}
+
 function buildNetwork(snapshot, roleFilter = "") {
   const films = new Map((snapshot?.films || []).map(film => [film.id, film]));
   const people = new Map();
@@ -339,7 +346,7 @@ class GraphBoundary extends Component {
 
 function GraphFallback({ onList }) {
   return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black p-6 text-center">
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#08090b] p-6 text-center">
       <p className="max-w-sm text-sm text-white/65">La visualisation 3D n’est pas disponible sur cet appareil.</p>
       <button type="button" onClick={onList} className="border border-white/40 px-4 py-2 text-sm font-bold hover:bg-white hover:text-black">
         Explorer le réseau en liste
@@ -348,29 +355,24 @@ function GraphFallback({ onList }) {
   );
 }
 
-// Une étoile est constituée d'un cœur de lumière et d'une diffraction douce.
-// Ce motif original est généré en code, sans image ni élément d'un autre jeu.
-function celestialFlareAlpha(x, y) {
-  const r = Math.hypot(x, y);
-  const ax = Math.abs(x), ay = Math.abs(y);
-  const core = Math.exp(-Math.pow(r / 0.095, 2));
-  const inner = 0.62 * Math.exp(-Math.pow(r / 0.19, 1.45));
-  const horizontal = 0.56 * Math.exp(-ax / 0.34) * Math.exp(-Math.pow(ay / (0.018 + ax * 0.035), 2));
-  const vertical = 0.78 * Math.exp(-ay / 0.46) * Math.exp(-Math.pow(ax / (0.017 + ay * 0.035), 2));
-  const diagonal = 0.11 * Math.exp(-r / 0.31) *
-    Math.exp(-Math.pow(Math.abs(ax - ay) / 0.025, 2));
-  const edge = Math.pow(Math.max(0, 1 - r), 0.7);
-  return Math.min(1, (core + inner + horizontal + vertical + diagonal) * edge);
+// Disques lisses et halo très discret, dans la même grammaire que la carte mobile.
+function celestialDiscAlpha(x,y) {
+  const r=Math.hypot(x,y);
+  return Math.max(0,Math.min(1,(1-r)/0.10));
+}
+function celestialHaloAlpha(x,y) {
+  const r=Math.hypot(x,y);
+  return Math.exp(-r*r*5.7)*Math.max(0,1-r*r)**2;
+}
+function celestialRingAlpha(x,y) {
+  const r=Math.hypot(x,y);
+  return Math.max(0,1-Math.abs(r-0.87)/0.065);
 }
 
-function celestialHaloAlpha(x, y) {
-  const r = Math.hypot(x, y);
-  return Math.exp(-r * 5.2) * Math.max(0, 1 - r * r) ** 2;
-}
-
-function useLightTexture(profile) {
+function useLightTexture(profile, enabled = true) {
   const [texture, setTexture] = useState(null);
   useEffect(() => {
+    if (!enabled) return;
     const canvas = document.createElement("canvas");
     const size = 256;
     canvas.width = canvas.height = size;
@@ -391,7 +393,7 @@ function useLightTexture(profile) {
     const map = new CanvasTexture(canvas);
     setTexture(map);
     return () => map.dispose();
-  }, [profile]);
+  }, [profile, enabled]);
   return texture;
 }
 
@@ -403,117 +405,6 @@ function spaceRandom(seed) {
     state = (Math.imul(1664525, state) + 1013904223) >>> 0;
     return state / 4294967296;
   };
-}
-
-function skyHash(x, y, z) {
-  let v = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177);
-  v = Math.imul(v ^ (v >>> 13), 1274126177);
-  return ((v ^ (v >>> 16)) >>> 0) / 4294967295;
-}
-function skyNoise(x, y, z) {
-  const ix=Math.floor(x), iy=Math.floor(y), iz=Math.floor(z);
-  const dx=x-ix, dy=y-iy, dz=z-iz;
-  const u=dx*dx*(3-2*dx), v=dy*dy*(3-2*dy), w=dz*dz*(3-2*dz);
-  const lerp=(a,b,t)=>a+(b-a)*t;
-  const row=(j,k)=>lerp(skyHash(ix,iy+j,iz+k),skyHash(ix+1,iy+j,iz+k),u);
-  return lerp(lerp(row(0,0),row(1,0),v),lerp(row(0,1),row(1,1),v),w);
-}
-function skyFbm(x,y,z) {
-  let total=0, amplitude=0.54;
-  for(let i=0;i<5;i++){
-    total += skyNoise(x,y,z)*amplitude;
-    x=x*2.08+7.13; y=y*2.08+13.71; z=z*2.08+3.83;
-    amplitude*=0.49;
-  }
-  return total;
-}
-function nebulaColor(x, y, z) {
-  const warp=skyFbm(x*3.1+3,y*3.1+7,z*3.1+13)-0.5;
-  const fold=y+0.29*Math.sin(x*5+z*2)+warp*0.65+0.14*x;
-  const belt=Math.exp(-Math.pow(fold/0.42,2));
-  const wisps=skyFbm(x*6.8+warp*3.5,y*8.9+z*2.1,z*6.8);
-  const fine=skyFbm(x*17+2,y*19+5,z*17+3);
-  const crest=Math.max(0,(wisps+fine*0.24-0.43)*2.1);
-  const shadow=Math.min(1,Math.max(0,(skyFbm(x*4.8+4,y*6.9+1,z*5.2+8)-0.30)*3.1));
-  const density=Math.min(1,Math.pow(crest,1.35)*belt*(0.30+shadow*0.70));
-  const secondary=Math.exp(-Math.pow((x*0.62+y*0.78+warp*0.65)/0.28,2))*
-    Math.pow(Math.max(0,wisps-0.2),2.1)*0.46;
-  // Détails à plusieurs échelles : filaments et sillons sombres, uniquement
-  // là où la nébuleuse est déjà visible. Le ciel noir n'est pas éclairci.
-  const threads=skyNoise(x*49+warp*12,y*78+z*9,z*49+2);
-  const grain=skyNoise(x*127+11,y*145+3,z*127+17);
-  const ridges=Math.pow(1-Math.abs(2*threads-1),5);
-  const dust=Math.pow(Math.max(0,0.52-grain)*1.9,1.6);
-  const texture=Math.max(0.6,0.83+ridges*0.36+grain*0.19-dust*0.34);
-  const luminosity=Math.pow(Math.min(1,(density+secondary)*texture),0.94);
-  const violet=0.5+0.5*Math.sin(x*6-z*3.6+warp*3);
-  const cool=1-violet;
-  // Un ciel bleu-violet spectral ; les noirs restent noirs, sans effet papier peint.
-  return [Math.round(luminosity*(48+violet*82)),Math.round(luminosity*(39+cool*25)),
-    Math.round(luminosity*(132+violet*40))];
-}
-
-async function createSpaceBackground(signal) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 2048;
-  canvas.height = 1024;
-  const context = canvas.getContext("2d");
-  if (!context) return null;
-  const clouds = document.createElement("canvas");
-  // Plus de définition sans imposer le même coût aux petits écrans.
-  clouds.width = window.innerWidth < 768 ? 640 : 896;
-  clouds.height = clouds.width / 2;
-  const cloudContext = clouds.getContext("2d");
-  context.fillStyle = "#000";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  if (cloudContext) {
-    const data = cloudContext.createImageData(clouds.width, clouds.height);
-    let sliceStart=performance.now();
-    for (let y = 0; y < clouds.height; y++) {
-      if(signal.aborted)return null;
-      // Fragments de calcul courts : la carte et la recherche restent utilisables.
-      if(y%4===0 && performance.now()-sliceStart>12){
-        await new Promise(resolve=>window.setTimeout(resolve,0));
-        if(signal.aborted)return null;
-        sliceStart=performance.now();
-      }
-      const latitude = (y / (clouds.height - 1) - 0.5) * Math.PI;
-      const cy = Math.sin(latitude), radius = Math.cos(latitude);
-      for (let x = 0; x < clouds.width; x++) {
-        const longitude = x / (clouds.width - 1) * Math.PI * 2;
-        const color = nebulaColor(Math.cos(longitude) * radius, cy, Math.sin(longitude) * radius);
-        const j = (y * clouds.width + x) * 4;
-        data.data[j] = color[0]; data.data[j+1] = color[1]; data.data[j+2] = color[2]; data.data[j+3] = 255;
-      }
-    }
-    cloudContext.putImageData(data, 0, 0);
-    context.imageSmoothingQuality = "high";
-    context.drawImage(clouds, 0, 0, canvas.width, canvas.height);
-  }
-  if(signal.aborted)return null;
-  const random = spaceRandom(28121901);
-  for (let i = 0; i < 3600; i++) {
-    const x = random() * canvas.width;
-    const y = (0.5 + Math.asin(random() * 2 - 1) / Math.PI) * canvas.height;
-    const bright = random() > 0.965;
-    const radius = bright ? 0.48 + random() * 0.38 : 0.25 + random() * 0.32;
-    const alpha = bright ? 0.38 + random() * 0.18 : 0.08 + Math.pow(random(), 2) * 0.24;
-    context.fillStyle = `rgba(231,237,255,${alpha})`;
-    context.beginPath();
-    context.arc(x, y, radius, 0, Math.PI * 2);
-    context.fill();
-    // Pas de joint brutal sur la carte panoramique.
-    if (x < radius || x > canvas.width - radius) {
-      context.beginPath();
-      context.arc(x < radius ? x + canvas.width : x - canvas.width, y, radius, 0, Math.PI * 2);
-      context.fill();
-    }
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.mapping = EquirectangularReflectionMapping;
-  texture.colorSpace = SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
 }
 
 // Deux couches de poussière à de vraies profondeurs dans la scène.
@@ -599,8 +490,8 @@ function networkFrame(nodes, fov, aspect, padding=1.00) {
   const vertical = Math.min(85, Math.max(12,Number(fov)||50))*Math.PI/360;
   const horizontal = Math.atan(Math.tan(vertical)*Math.max(0.25,Number(aspect)||1));
   // Garder les étoiles cadrées pendant une orbite complète et laisser de l'air aux halos.
-  const halfAngle=Math.min(vertical,horizontal)*0.82;
-  return {center,distance:Math.max(125,(radius+11)*padding/Math.sin(halfAngle))};
+  const halfAngle=Math.min(vertical,horizontal)*0.94;
+  return {center,distance:Math.max(92,(radius+9)*padding/Math.sin(halfAngle))};
 }
 function frameNetwork(graph,nodes,size,duration,padding=1.00) {
   if(!graph)return false;
@@ -621,7 +512,7 @@ function frameNetwork(graph,nodes,size,duration,padding=1.00) {
 }
 
 // Environ 3,27 degrés par seconde : perceptible, mais sans effet manège.
-const DRIFT_PERIOD_SECONDS = 110;
+const DRIFT_PERIOD_SECONDS = 155;
 const DRIFT_IDLE_MS = 1800;
 const DRIFT_RAMP_MS = 1200;
 const DRIFT_SWAY_PERIOD_MS = 29000;
@@ -747,7 +638,7 @@ function centerAttraction() {
 }
 
 function NodeDot({ node }) {
-  return <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: node.color, boxShadow: `0 0 9px ${node.color}80` }} />;
+  return <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: node.color }} />;
 }
 // Le nombre de connexions repose sur les liens uniques film/personne,
 // et non sur le nombre de lignes de générique (une personne peut cumuler des rôles).
@@ -818,7 +709,7 @@ function connectionLabel(node) {
 }
 
 function BrowseList({ nodes, selectedId, onSelect, query, role, expanded, setExpanded,
-  kind, onKindChange, sort, onSortChange }) {
+  kind, onKindChange, sort, onSortChange, compact = false }) {
   const listRef = useRef(null);
   const matches = useMemo(() => browseMatches(nodes, query, kind, sort), [nodes, query, kind, sort]);
   const shown = expanded ? matches : matches.slice(0, 12);
@@ -830,31 +721,26 @@ function BrowseList({ nodes, selectedId, onSelect, query, role, expanded, setExp
 
   return (
     <div className="min-w-0">
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-bold">{query ? "Résultats" : "Explorer"}</h2>
-        <span aria-live="polite" className="text-xs tabular-nums text-white/55">
-          {matches.length} {matches.length === 1 ? "résultat" : "résultats"}
-        </span>
-      </div>
+      {query&&<div role="status" className="mb-3 text-xs text-white/55">{matches.length} {matches.length === 1 ? "résultat" : "résultats"}</div>}
       <div className="mb-3 flex flex-wrap gap-1">
         {[["all","Tout"],["film","Films"],["personne","Personnes"]].map(([value,label]) => (
           <button type="button" key={value} aria-pressed={kind === value}
             onClick={() => { onKindChange(value); setExpanded(false); }}
-            className={`rounded px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFB800] ${kind === value ? "bg-white text-black" : "text-white/60 hover:bg-white/10 hover:text-white"}`}>
+            className={`rounded px-3 ${compact?"min-h-[44px]":"py-1.5"} text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFB800] ${kind === value ? "bg-white text-black" : "text-white/60 hover:bg-white/10 hover:text-white"}`}>
             {label}
           </button>
         ))}
       </div>
       <div className="mb-3 flex items-center gap-3 border-b border-white/10 pb-3">
-        <label htmlFor="constellation-browse-sort" className="shrink-0 text-[11px] font-medium text-white/55">Trier par</label>
+        <label htmlFor="constellation-browse-sort" className="sr-only">Trier par</label>
         <select id="constellation-browse-sort" value={sort}
           onChange={event => onSortChange(event.target.value)}
-          className="min-w-0 flex-1 rounded border border-white/15 bg-[#111113] px-2.5 py-2 text-xs font-medium text-white/90 hover:border-white/30 focus:border-[#FFB800] focus:outline-none">
+          className={`min-w-0 flex-1 rounded border border-white/15 bg-[#111113] px-2.5 py-2 ${compact?"min-h-[44px] text-base":"text-xs"} font-medium text-white/90 hover:border-white/30 focus:border-[#FFB800] focus:outline-none`}>
           {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </div>
       {!matches.length ? <p className="px-2 py-4 text-sm text-white/55">Aucun résultat.</p> : (
-        <ul ref={listRef} className="max-h-[460px] space-y-0.5 overflow-y-auto pr-1"
+        <ul ref={listRef} className="space-y-0.5"
           style={{ scrollbarWidth: "thin", scrollbarColor: "#3d3d47 transparent" }}>
           {shown.map(node => (
             <li key={node.id}>
@@ -878,14 +764,14 @@ function BrowseList({ nodes, selectedId, onSelect, query, role, expanded, setExp
           ))}
         </ul>
       )}
-      {matches.length > 12 && <button type="button" className="mt-3 border-b border-white/25 pb-1 text-xs font-medium text-white/70 hover:border-[#FFB800] hover:text-[#FFB800]" onClick={() => { setExpanded(!expanded); if (expanded && listRef.current) listRef.current.scrollTop = 0; }}>
+      {matches.length > 12 && <button type="button" className={`mt-3 border-b border-white/25 pb-1 ${compact?"min-h-[44px]":""} text-xs font-medium text-white/70 hover:border-[#FFB800] hover:text-[#FFB800]`} onClick={() => { setExpanded(!expanded); if (expanded && listRef.current) listRef.current.scrollTop = 0; }}>
         {expanded ? "Réduire la liste" : "Voir tous les résultats"}
       </button>}
     </div>
   );
 }
 
-function NodeDetails({ node, network, onSelect, onClose }) {
+function NodeDetails({ node, network, onSelect, onClose, compact = false }) {
   const neighbors = useMemo(() => {
     if (!node) return [];
     const byId = new Map(network.nodes.map(n => [n.id, n]));
@@ -907,17 +793,12 @@ function NodeDetails({ node, network, onSelect, onClose }) {
 
   return (
     <section className="pb-5" aria-label="Détail du nœud">
-      <button type="button" onClick={onClose} className="mb-5 text-xs font-medium text-white/65 hover:text-[#FFB800]">← Tout le réseau</button>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: node.color }}>
-          <NodeDot node={node} /> {isFilm ? "Film sélectionné" : "Personne"}
-        </span>
-      </div>
-      {isFilm && node.image && (
+      {!compact && <button type="button" onClick={onClose} className="mb-5 text-xs font-medium text-white/65 hover:text-[#FFB800]">← Tout le réseau</button>}
+      {!compact && isFilm && node.image && (
         <img src={node.image} alt="" className="mb-4 aspect-video w-full object-cover" loading="lazy"
           onError={e => { e.currentTarget.style.display = "none"; }} />
       )}
-      <h2 className="break-words text-2xl font-bold leading-tight tracking-tight">{node.name}</h2>
+      <h2 className="flex items-center gap-2 break-words text-2xl font-bold leading-tight tracking-tight"><NodeDot node={node}/><span className="min-w-0">{node.name}</span></h2>
       <p className="mt-2 text-sm text-white/65">
         {isFilm ? [node.year, node.genre].filter(Boolean).join(" · ") : node.roles.map(roleLabel).join(" · ")}
       </p>
@@ -927,10 +808,10 @@ function NodeDetails({ node, network, onSelect, onClose }) {
       {isFilm && !neighbors.length && <p className="mt-4 text-sm text-white/50">Le générique de ce film n’est pas encore renseigné.</p>}
       {neighbors.length > 0 && <>
         <h3 className="mb-2 mt-5 text-xs font-bold uppercase tracking-wider text-white/55">{isFilm ? "Générique" : "Films associés"}</h3>
-        <ul className="max-h-[420px] divide-y divide-white/10 overflow-y-auto" style={{ scrollbarWidth: "thin", scrollbarColor: "#3d3d47 transparent" }}>
+        <ul className="divide-y divide-white/10" style={{ scrollbarWidth: "thin", scrollbarColor: "#3d3d47 transparent" }}>
           {neighbors.map(item => (
             <li key={item.node.id}>
-              <button type="button" onClick={() => onSelect(item.node.id)} className="flex w-full items-start gap-2 py-2 text-left hover:text-[#FFB800]">
+              <button type="button" onClick={() => onSelect(item.node.id)} className={`flex w-full items-start gap-2 ${compact?"min-h-[48px] py-3":"py-2"} text-left hover:text-[#FFB800]`}>
                 <span className="mt-1"><NodeDot node={item.node} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-sm font-medium">{item.node.name}</span>
@@ -951,18 +832,18 @@ function NodeDetails({ node, network, onSelect, onClose }) {
 const STAR_FADE_MS = 320;
 
 function initialAppearance() {
-  return { selectedId: null, hasSelection: false, neighbors: new Set(), q: "", hoveredGroup: null };
+  return { selectedId: null, hasSelection: false, neighbors: new Set(), q: "", group:"", groups:new Map(), names:new Map() };
 }
 
 function starTarget(node, state) {
   const active = state.selectedId === node.id;
   const neighbor = state.hasSelection && state.neighbors.has(node.id);
-  const dim = state.hoveredGroup ? node.group !== state.hoveredGroup : state.hasSelection
-    ? !neighbor
-    : Boolean(state.q && !normalize(node.name).includes(state.q));
-  const diameter = (node.type === "film" ? 16.5 : 10 + Math.min(2.5, node.degree * 0.6))
-    * (active ? 1.48 : neighbor ? 1.15 : 1);
-  return { opacity: dim ? (state.hoveredGroup ? 0.035 : state.hasSelection ? 0.065 : 0.12) : 1, diameter };
+  const dim = state.group
+    ? node.group!==state.group
+    : state.hasSelection ? !neighbor : Boolean(state.q && !normalize(node.name).includes(state.q));
+  const diameter = (node.type==="film" ? 13.5+Math.min(3,Math.sqrt(node.degree||0)*0.65) : 9+Math.min(2,Math.sqrt(node.degree||0)*0.5))
+    * (active ? 1.18 : neighbor ? 1.06 : 1);
+  return { opacity: dim ? 0.12 : 1, diameter };
 }
 
 function sampleStar(transition, now) {
@@ -1011,16 +892,16 @@ const BEAM_FRAGMENT = `
   varying float vAlong;
   void main() {
     float face = max(0.0, normalize(vNormalView).z);
-    float core = pow(face, 16.0);
+    float core = pow(face, 8.0);
     float halo = pow(face, 2.0);
     float ends = smoothstep(0.0,0.06,vAlong) * smoothstep(0.0,0.06,1.0-vAlong);
-    vec3 color = mix(tint, vec3(0.92,0.96,1.0), core * 0.75);
+    vec3 color = mix(tint, vec3(0.92,0.96,1.0), core * 0.13);
     // Une faible onde de lumière parcourt le fil sélectionné uniquement.
     float p = fract(clock/4.5 + phase);
     float pulse = exp(-pow((vAlong-p)/0.105,2.0)) *
                   smoothstep(0.0,0.12,p) * smoothstep(0.0,0.12,1.0-p) * pulseStrength;
     color = mix(color,vec3(1.0,0.98,0.92),0.27*pulse*core);
-    float alpha = ((halo * 0.15 + core * 0.78) * power + pulse*core*0.27) * ends;
+    float alpha = ((halo * 0.10 + core * 0.80) * power + pulse*core*0.27) * ends;
     gl_FragColor = vec4(color, alpha);
     #include <colorspace_fragment>
   }
@@ -1032,12 +913,11 @@ function endpointId(endpoint) {
 }
 function beamStyle(link, state) {
   const from = endpointId(link.source), to = endpointId(link.target);
-  const active = state.hasSelection && (from === state.selectedId || to === state.selectedId);
-  return {
-    tint: active ? "#FFDA99" : "#729EFF",
-    power: state.hoveredGroup ? 0.035 : state.hasSelection ? (active ? 1.05 : 0.055) : 0.72,
-    pulse: active && !state.hoveredGroup ? 1 : 0,
-  };
+  const active = state.hasSelection && (from===state.selectedId||to===state.selectedId);
+  const groupMatch=!state.group||state.groups.get(from)===state.group||state.groups.get(to)===state.group;
+  const searchMatch=!state.q||state.hasSelection||[from,to].some(id=>state.names.get(id)?.includes(state.q));
+  const dim=state.group?!groupMatch:state.hasSelection?!active:!searchMatch;
+  return { tint: active&&!state.group?"#b8c2cd":"#8c99a7",power:dim?0.065:active&&!state.group?0.84:0.43,pulse:0 };
 }
 function positionBeam(beam, { start, end }) {
   const delta = beam.userData.lbvDelta || (beam.userData.lbvDelta = new Vector3());
@@ -1071,11 +951,365 @@ function PanelIcon({ open }) {
   </svg>;
 }
 
+// Plan 2D indépendant du moteur 3D : les coordonnées restent les mêmes
+// pendant une recherche, un filtre métier ou une sélection.
+function mobileLayout(network) {
+  const adjacency = new Map(network.nodes.map(n => [n.id, []]));
+  for (const link of network.links) {
+    adjacency.get(link.source)?.push(link.target);
+    adjacency.get(link.target)?.push(link.source);
+  }
+  for(const neighbors of adjacency.values()) neighbors.sort();
+  const byId = new Map(network.nodes.map(n => [n.id, n]));
+  const visited = new Set();
+  const components = [];
+  for (const id of [...adjacency.keys()].sort()) {
+    if (visited.has(id)) continue;
+    const ids = [id];
+    visited.add(id);
+    for (let i = 0; i < ids.length; i++) {
+      for (const next of adjacency.get(ids[i])) {
+        if (!visited.has(next)) { visited.add(next); ids.push(next); }
+      }
+    }
+    ids.sort((a,b) => (byId.get(b).degree || 0) - (byId.get(a).degree || 0) || a.localeCompare(b));
+    const n = ids.length;
+    const radius = Math.max(50, Math.sqrt(n) * 35);
+    const points = ids.map((id,i) => {
+      const angle = i * Math.PI * (3 - Math.sqrt(5));
+      const r = n === 1 ? 0 : radius * Math.sqrt(i / Math.max(1,n-1));
+      return { id, x: Math.cos(angle)*r, y: Math.sin(angle)*r, fx:0, fy:0 };
+    });
+    const indexes = new Map(ids.map((id,i) => [id,i]));
+    const edges = [];
+    ids.forEach((id,i) => {
+      for (const target of adjacency.get(id)) {
+        const j = indexes.get(target);
+        if (j > i) edges.push([i,j]);
+      }
+    });
+
+    // Forces simples, bornées, sans simulation permanente ni dépendance npm.
+    // Les grands composants utilisent un échantillonnage de la répulsion.
+    const iterations = n > 140 ? 55 : n > 65 ? 78 : 100;
+    for (let tick = 0; tick < iterations; tick++) {
+      points.forEach(p => { p.fx = -p.x * 0.007; p.fy = -p.y * 0.007; });
+      const stride = n <= 75 ? 1 : Math.max(1, Math.ceil(n / 48));
+      for (let i = 0; i < n; i++) {
+        const a = points[i];
+        for (let j = i + 1 + (tick % stride); j < n; j += stride) {
+          const b = points[j];
+          const dx = a.x - b.x, dy = a.y - b.y;
+          const d = Math.max(1, Math.hypot(dx,dy));
+          const f = Math.min(20, 2600 / (d*d)) * stride;
+          a.fx += dx/d*f; a.fy += dy/d*f;
+          b.fx -= dx/d*f; b.fy -= dy/d*f;
+        }
+      }
+      for (const [i,j] of edges) {
+        const a=points[i], b=points[j];
+        const dx=b.x-a.x,dy=b.y-a.y,d=Math.max(1,Math.hypot(dx,dy));
+        const f=(d-84)*0.065;
+        a.fx+=dx/d*f; a.fy+=dy/d*f; b.fx-=dx/d*f; b.fy-=dy/d*f;
+      }
+      const step = 0.85 * (1 - 0.72*tick/iterations);
+      for (const p of points) {
+        p.x += Math.max(-15,Math.min(15,p.fx))*step;
+        p.y += Math.max(-15,Math.min(15,p.fy))*step;
+      }
+    }
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    for (const p of points) {
+      minX=Math.min(minX,p.x); minY=Math.min(minY,p.y);
+      maxX=Math.max(maxX,p.x); maxY=Math.max(maxY,p.y);
+    }
+    const pad=52;
+    const width=maxX-minX+pad*2, height=maxY-minY+pad*2;
+    components.push({ points, minX, minY, width, height, pad });
+  }
+  // Les réseaux indépendants sont rangés sans créer de liens fictifs.
+  components.sort((a,b) => b.height*b.width-a.height*a.width || a.points[0].id.localeCompare(b.points[0].id));
+  const area=components.reduce((sum,c)=>sum+c.width*c.height,0);
+  const targetWidth=Math.max(180,Math.sqrt(area)*0.86,...components.map(c=>c.width));
+  const positions=new Map();
+  let x=0,y=0,rowHeight=0;
+  for (const c of components) {
+    if (x && x+c.width>targetWidth) { x=0; y+=rowHeight; rowHeight=0; }
+    for (const p of c.points) positions.set(p.id,{ x:x+p.x-c.minX+c.pad, y:y+p.y-c.minY+c.pad });
+    x+=c.width; rowHeight=Math.max(rowHeight,c.height);
+  }
+  return positions;
+}
+
+function mobileFit(points, size) {
+  if (!points.length || !size.width || !size.height) return { x:0,y:0,k:1 };
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for (const p of points) {
+    minX=Math.min(minX,p.x); minY=Math.min(minY,p.y);
+    maxX=Math.max(maxX,p.x); maxY=Math.max(maxY,p.y);
+  }
+  const k=Math.max(0.012,Math.min(2.2,(size.width-96)/Math.max(76,maxX-minX),(size.height-68)/Math.max(76,maxY-minY)));
+  return { k,x:(size.width-32)/2-(minX+maxX)/2*k,y:size.height/2-(minY+maxY)/2*k };
+}
+
+function MobileMap({ network, layout, selectedId, neighbors, query, group, onSelect, onClear, motionReduced }) {
+  const [hostRef,size]=useGraphSize(true);
+  const [view,setView]=useState({x:0,y:0,k:1});
+  const viewRef=useRef(view);
+  const gestures=useRef(new Map());
+  const drag=useRef(null);
+  const updateView=useCallback(next=>{
+    viewRef.current=next;
+    setView(next);
+  },[]);
+  const fit=useCallback((onlySelection=false)=>{
+    const points=network.nodes.filter(n=>!onlySelection||neighbors.has(n.id)).map(n=>layout.get(n.id)).filter(Boolean);
+    updateView(mobileFit(points,size));
+  },[network,layout,neighbors,size,updateView]);
+  useLayoutEffect(()=>{
+    if (size.width && size.height) fit(Boolean(selectedId));
+  },[fit,selectedId,size.width,size.height]);
+
+  const screen=useMemo(()=>{
+    const map=new Map();
+    for (const node of network.nodes) {
+      const p=layout.get(node.id);
+      if(p) map.set(node.id,{x:p.x*view.k+view.x,y:p.y*view.k+view.y});
+    }
+    return map;
+  },[network,layout,view]);
+
+  function local(event) {
+    const rect=event.currentTarget.getBoundingClientRect();
+    return {x:event.clientX-rect.left,y:event.clientY-rect.top};
+  }
+  function zoomAt(point,factor) {
+    const old=viewRef.current;
+    const k=Math.max(0.012,Math.min(10,old.k*factor));
+    const ratio=k/old.k;
+    updateView({k,x:point.x-(point.x-old.x)*ratio,y:point.y-(point.y-old.y)*ratio});
+  }
+  function start(event) {
+    if(event.pointerType==="mouse" && event.button!==0)return;
+    const p=local(event);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    gestures.current.set(event.pointerId,p);
+    if(gestures.current.size===1)drag.current={start:p,moved:false};
+    else if(drag.current)drag.current.moved=true;
+  }
+  function move(event) {
+    const before=gestures.current.get(event.pointerId);
+    if(!before)return;
+    const points=[...gestures.current.values()];
+    const p=local(event);
+    gestures.current.set(event.pointerId,p);
+    const after=[...gestures.current.values()];
+    const old=viewRef.current;
+    if(points.length>=2) {
+      const a=points[0],b=points[1],c=after[0],d=after[1];
+      const previousDistance=Math.hypot(a.x-b.x,a.y-b.y);
+      const distance=Math.hypot(c.x-d.x,c.y-d.y);
+      if(previousDistance>0){
+        const k=Math.max(0.012,Math.min(10,old.k*distance/previousDistance));
+        const ratio=k/old.k;
+        updateView({k,x:(c.x+d.x)/2-((a.x+b.x)/2-old.x)*ratio,y:(c.y+d.y)/2-((a.y+b.y)/2-old.y)*ratio});
+      }
+    } else {
+      const d=drag.current;
+      if(d && !d.moved && Math.hypot(p.x-d.start.x,p.y-d.start.y)>6) {
+        d.moved=true;
+        updateView({...old,x:old.x+p.x-d.start.x,y:old.y+p.y-d.start.y});
+      } else if(d?.moved) updateView({...old,x:old.x+p.x-before.x,y:old.y+p.y-before.y});
+    }
+  }
+  const q=normalize(query);
+  function nodeActive(n) {
+    return (!selectedId||neighbors.has(n.id)) && (!q||selectedId||normalize(n.name).includes(q)) && (!group||n.group===group);
+  }
+  function tap(p) {
+    // Hitbox indépendante du rayon dessiné : le doigt n'a pas besoin de viser le pixel.
+    const matches=network.nodes.map(node=>({node,p:screen.get(node.id)}))
+      .filter(item=>item.p)
+      .map(item=>({...item,d:Math.hypot(p.x-item.p.x,p.y-item.p.y)}))
+      .filter(item=>item.d<=22)
+      .sort((a,b)=>a.d-b.d || Number(nodeActive(b.node))-Number(nodeActive(a.node)));
+    if(matches.length){onSelect(matches[0].node.id);return;}
+    const link=network.links.map(link=>({link,a:screen.get(link.source),b:screen.get(link.target)}))
+      .filter(item=>item.a&&item.b).map(item=>({...item,d:distanceToSegment(p,item.a,item.b)}))
+      .filter(item=>item.d<13).sort((a,b)=>a.d-b.d)[0];
+    if(link){onSelect(link.link.source);return;}
+    const clouds=new Map();
+    const counts=filmsByPerson(network);
+    for(const n of network.nodes)if(n.type==="film"&&screen.has(n.id))
+      clouds.set(n.id,{id:n.id,center:screen.get(n.id),members:[]});
+    for(const l of network.links)if((counts.get(l.target)||[]).length===1&&screen.has(l.target))
+      clouds.get(l.source)?.members.push(screen.get(l.target));
+    const cloud=pickCloud(p,[...clouds.values()]);
+    if(cloud)onSelect(cloud);else onClear();
+  }
+  function end(event,cancelled=false) {
+    const existed=gestures.current.has(event.pointerId);
+    gestures.current.delete(event.pointerId);
+    const d=drag.current;
+    if(existed&&!cancelled&&!gestures.current.size&&d&&!d.moved) {
+      const p=local(event);
+      if(Math.hypot(p.x-d.start.x,p.y-d.start.y)<=6)tap(p);
+    }
+    if(!gestures.current.size)drag.current=null;
+  }
+
+  const byId=useMemo(()=>new Map(network.nodes.map(n=>[n.id,n])),[network]);
+  // Les titres apparaissent progressivement au zoom ; priorité au film choisi.
+  const labels=[];
+  const occupied=[];
+  const candidates=network.nodes.filter(n=>screen.has(n.id)&&
+    (n.id===selectedId || (selectedId&&neighbors.has(n.id)) || (q&&normalize(n.name).includes(q)) || (!selectedId&&n.type==="film"&&view.k>=0.58)))
+    .sort((a,b)=>Number(b.id===selectedId)-Number(a.id===selectedId)||Number(b.type==="film")-Number(a.type==="film")||b.degree-a.degree);
+  for(const node of candidates){
+    const p=screen.get(node.id);
+    const title=node.name.length>26?node.name.slice(0,25)+"…":node.name;
+    const width=Math.min(size.width-16,Math.max(40,title.length*6.4+12));
+    const x=Math.max(4,Math.min(size.width-width-4,p.x+12));
+    const y=p.y-8;
+    if(p.x<0||p.x>size.width||p.y<0||p.y>size.height||y<0||y+18>size.height)continue;
+    if(occupied.some(box=>x<box.x+box.w&&x+width>box.x&&y<box.y+18&&y+18>box.y))continue;
+    occupied.push({x,y,w:width});labels.push({node,title,x,y,width});
+  }
+  const transition=motionReduced?"none":"opacity 260ms ease, stroke-opacity 260ms ease";
+  return (
+    <div ref={hostRef} className="relative min-h-0 flex-1 overflow-hidden bg-[#08090b]">
+      <svg width="100%" height="100%" className="absolute inset-0 select-none" role="img"
+        aria-label="Carte du réseau. Glisser pour déplacer, pincer pour zoomer. Les résultats sont aussi accessibles dans Explorer."
+        style={{touchAction:"none",WebkitUserSelect:"none"}}
+        onPointerDown={start} onPointerMove={move} onPointerUp={endEvent=>end(endEvent)}
+        onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)}
+        >
+        {network.links.map(link=>{
+          const a=screen.get(link.source),b=screen.get(link.target);
+          if(!a||!b)return null;
+          const related=!selectedId||link.source===selectedId||link.target===selectedId;
+          const groupMatch=!group||byId.get(link.source)?.group===group||byId.get(link.target)?.group===group;
+          const searchMatch=!q||selectedId||[byId.get(link.source),byId.get(link.target)].some(n=>n&&normalize(n.name).includes(q));
+          const active=related&&groupMatch&&searchMatch;
+          return <line key={link.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
+            stroke={selectedId&&related?"#b8c2cd":"#8c99a7"} strokeWidth={selectedId&&related?1.4:0.85}
+            opacity={active?(selectedId?0.83:0.37):0.07} style={{transition}}/>;
+        })}
+        {network.nodes.map(node=>{
+          const p=screen.get(node.id);
+          if(!p)return null;
+          const active=nodeActive(node);
+          const chosen=node.id===selectedId;
+          const r=node.type==="film"?Math.min(7.5,4.6+Math.sqrt(node.degree||0)*0.55):Math.min(5.5,3.3+Math.sqrt(node.degree||0)*0.4);
+          return <g key={node.id} opacity={active?1:0.14} style={{transition}}>
+            {chosen&&<circle cx={p.x} cy={p.y} r={r+6} fill="none" stroke={node.color} strokeWidth="1.25" opacity=".8"/>}
+            <circle cx={p.x} cy={p.y} r={r} fill={node.color} stroke={chosen?"#fff":"#08090b"} strokeWidth={chosen?1.1:0.7}/>
+            {node.type==="film"&&<circle cx={p.x} cy={p.y} r={r*0.34} fill="#fff" opacity=".72"/>}
+          </g>;
+        })}
+        {labels.map(({node,title,x,y,width})=><g key={node.id} pointerEvents="none" opacity={nodeActive(node)?1:.15} style={{transition}}>
+          <rect x={x} y={y} width={width} height="18" rx="3" fill="#08090b" fillOpacity=".87"/>
+          <text x={x+5} y={y+12.5} fontSize="11" fill={node.id===selectedId?node.color:"#e1e4e9"} fontWeight={node.id===selectedId?700:500}>{title}</text>
+        </g>)}
+      </svg>
+      <div className="absolute right-3 top-3 flex flex-col gap-1">
+        <button type="button" onClick={()=>zoomAt({x:size.width/2,y:size.height/2},1.45)} aria-label="Zoom avant" className="h-11 w-11 rounded-lg border border-white/15 bg-[#111317] text-2xl">+</button>
+        <button type="button" onClick={()=>zoomAt({x:size.width/2,y:size.height/2},1/1.45)} aria-label="Zoom arrière" className="h-11 w-11 rounded-lg border border-white/15 bg-[#111317] text-2xl">−</button>
+        <button type="button" onClick={()=>fit(false)} aria-label="Recentrer tout le réseau" className="h-11 w-11 rounded-lg border border-white/15 bg-[#111317] text-lg">⌖</button>
+      </div>
+      {selectedId&&<button type="button" onClick={()=>fit(true)} className="absolute left-3 top-3 min-h-[44px] rounded-lg border border-white/15 bg-[#111317] px-3 text-xs font-medium">Cadrer</button>}
+    </div>
+  );
+}
+
+function useCompactConstellation(){
+  const [compact,setCompact]=useState(()=>typeof window!=="undefined"&&window.matchMedia("(max-width: 767px), (pointer: coarse) and (max-width: 1023px)").matches);
+  useEffect(()=>{
+    const media=window.matchMedia("(max-width: 767px), (pointer: coarse) and (max-width: 1023px)");
+    const change=()=>setCompact(media.matches);
+    change(); media.addEventListener?.("change",change);
+    return ()=>media.removeEventListener?.("change",change);
+  },[]);
+  return compact;
+}
+
+// Les labels suivent la projection 3D, pas une position fixe à l'écran.
+// Pas de rendu React à chaque image : seules les positions des labels changent.
+function DesktopMapLabels({ graph, graphNodes, size, network, selectedId, neighbors, query, group }) {
+  const elements=useRef(new Map());
+  const q=normalize(query);
+  const candidates=useMemo(()=>network.nodes.filter(node=>{
+    if(group)return node.group===group&&(node.type==="film"||node.id===selectedId||(q&&normalize(node.name).includes(q)));
+    if(selectedId)return node.id===selectedId || (node.type==="film"&&neighbors.has(node.id));
+    if(q)return normalize(node.name).includes(q);
+    return node.type==="film";
+  }).sort((a,b)=>Number(b.id===selectedId)-Number(a.id===selectedId)||b.degree-a.degree).slice(0,70),
+  [network,selectedId,neighbors,q,group]);
+  useEffect(()=>{
+    if(!graph||!size.width||!size.height)return;
+    let frame,last=0;
+    const world=new Vector3();
+    const nodes=new Map(graphNodes.map(n=>[n.id,n]));
+    function paint(now){
+      if(now-last>32){
+        last=now;
+        const camera=graph.camera();
+        const occupied=[];
+        const width=size.width,height=size.height;
+        for(const candidate of candidates){
+          const el=elements.current.get(candidate.id);
+          const node=nodes.get(candidate.id);
+          if(!el)continue;
+          if(!camera||!node||![node.x,node.y,node.z].every(Number.isFinite)){
+            el.style.visibility="hidden";continue;
+          }
+          world.set(node.x,node.y,node.z).project(camera);
+          if(world.z<-1||world.z>1||Math.abs(world.x)>1||Math.abs(world.y)>1){
+            el.style.visibility="hidden";continue;
+          }
+          const screen=graph.graph2ScreenCoords(node.x,node.y,node.z);
+          if(!screen||![screen.x,screen.y].every(Number.isFinite)){
+            el.style.visibility="hidden";continue;
+          }
+          const x=screen.x+12,y=screen.y-10;
+          const w=el.offsetWidth,h=el.offsetHeight;
+          // Éviter la barre de commandes flottante, le titre et la légende.
+          if(x<8||y<85||x+w>width-12||y+h>height-62||(y<305&&x+w>width-66)||
+             occupied.some(b=>x<b.x+b.w+4&&x+w+4>b.x&&y<b.y+b.h+3&&y+h+3>b.y)){
+            el.style.visibility="hidden";continue;
+          }
+          occupied.push({x,y,w,h});
+          el.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
+          el.style.visibility="visible";
+        }
+      }
+      frame=requestAnimationFrame(paint);
+    }
+    frame=requestAnimationFrame(paint);
+    return ()=>cancelAnimationFrame(frame);
+  },[graph,graphNodes,size,candidates]);
+  return <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
+    {candidates.map(node=><span key={node.id} ref={el=>{if(el)elements.current.set(node.id,el);else elements.current.delete(node.id);}}
+      className="absolute left-0 top-0 max-w-[190px] truncate rounded-sm bg-[#08090b]/80 px-1.5 py-0.5 text-[11px] font-medium"
+      style={{visibility:"hidden",color:node.id===selectedId?node.color:"#e1e4e9"}}>{node.name}</span>)}
+  </div>;
+}
+
+
 export default function Constellation() {
-  const { snapshot, error, connected, refreshing, refresh } = useLiveNetwork();
+  const compact = useCompactConstellation();
+  const [mobileGroup,setMobileGroup]=useState("");
+  const [hoverGroup,setHoverGroup]=useState("");
+  const [pinnedGroup,setPinnedGroup]=useState("");
+  const desktopGroup=hoverGroup||pinnedGroup;
+  const [sheetExpanded,setSheetExpanded]=useState(false);
+  const { snapshot, error, refreshing, refresh } = useLiveNetwork();
+  const [searchParams,setSearchParams]=useSearchParams();
+  const requestedPerson=searchParams.get("personne")||"";
+  const handledPerson=useRef(null);
+  const pendingPersonFocus=useRef(null);
+  const [personLinkNotice,setPersonLinkNotice]=useState("");
   const [role, setRole] = useState("");
-  const [hoveredGroup, setHoveredGroup] = useState(null);
-  const [excludedGroups, setExcludedGroups] = useState(() => new Set());
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(null);
   const [expanded, setExpanded] = useState(false);
@@ -1089,7 +1323,7 @@ export default function Constellation() {
   const [driftEnabled, setDriftEnabled] = useState(() => typeof window === "undefined" || !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [graphInstance, setGraphInstance] = useState(null);
   const motionClock = useRef({ elapsed: 0, startedAt: null });
-  const [panelOpen, setPanelOpen] = useState(() => typeof window !== "undefined" && window.innerWidth >= 768);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [nativeFullscreen, setNativeFullscreen] = useState(false);
   const [fullscreenNotice, setFullscreenNotice] = useState("");
   const screenRef = useRef(null);
@@ -1121,7 +1355,7 @@ export default function Constellation() {
 
   useLayoutEffect(() => {
     if (panelRef.current) panelRef.current.inert = !panelOpen && !listMode;
-  }, [panelOpen, listMode]);
+  }, [panelOpen, listMode, compact]);
 
   async function toggleFullscreen() {
     setFullscreenNotice("");
@@ -1141,10 +1375,11 @@ export default function Constellation() {
     setPanelOpen(false);
     panelToggleRef.current?.focus();
   }
-  const [webgl] = useState(hasWebGL);
-  const starTexture = useLightTexture(celestialHaloAlpha);
-  const flareTexture = useLightTexture(celestialFlareAlpha);
-  const [hostRef, size] = useGraphSize(!listMode);
+  const webgl = useMemo(()=>!compact && hasWebGL(),[compact]);
+  const starTexture = useLightTexture(celestialHaloAlpha, !compact);
+  const discTexture = useLightTexture(celestialDiscAlpha, !compact);
+  const ringTexture = useLightTexture(celestialRingAlpha, !compact);
+  const [hostRef, size] = useGraphSize(!listMode && !compact);
   const graphRef = useRef(null);
   const graphSceneRef = useRef(null);
   const appearance = useRef(initialAppearance());
@@ -1167,16 +1402,14 @@ export default function Constellation() {
     graphSceneRef.current = scene;
     setGraphInstance(instance);
     instance.d3Force("charge")?.strength(-34).distanceMax(180);
-    instance.d3Force("link")
-  ?.distance(link => 25 + (planetSeed(link.id) / (999 / 71)) * 60)
-  .strength(0.35);
+    instance.d3Force("link")?.distance(48).strength(0.55);
     instance.d3Force("lbv-center", centerAttraction());
     instance.d3ReheatSimulation?.();
   }, []);
   const fitted = useRef(false);
   const previousGraph = useRef(null);
   const reducedMotion = useRef(motionReduced);
-  const ambientMotion = driftEnabled && !motionReduced;
+  const ambientMotion = !compact && driftEnabled && !motionReduced;
 
   useEffect(() => {
     const other = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -1194,29 +1427,12 @@ export default function Constellation() {
     if (!graphInstance) return;
     const scene = graphInstance.scene();
     if (!scene) return;
-    const previous = scene.background;
-    let texture = null;
-    const controller = new AbortController();
-    const compact = window.innerWidth < 768;
     const dustLayers = [
-      createDustLayer({count:compact?120:260,near:95,far:410,seed:1627,brightness:0.22,tint:"#A5B9E6"}),
-      createDustLayer({count:compact?210:460,near:420,far:1250,seed:8323,brightness:0.32,tint:"#C6D9F9"}),
+      createDustLayer({count:105,near:100,far:410,seed:1627,brightness:0.13,tint:"#A5B9C9"}),
+      createDustLayer({count:260,near:420,far:1250,seed:8323,brightness:0.19,tint:"#C6D9E4"}),
     ];
     dustLayers.forEach(layer=>scene.add(layer));
-    createSpaceBackground(controller.signal).then(result=>{
-      if(!result)return;
-      if(controller.signal.aborted){result.dispose();return;}
-      texture=result;
-      scene.background=texture;
-    }).catch(error=>{
-      if(!controller.signal.aborted)console.warn("Constellation : fond spatial indisponible.",error);
-    });
-    return () => {
-      controller.abort();
-      if (texture && scene.background === texture) scene.background = previous;
-      texture?.dispose();
-      dustLayers.forEach(layer=>{scene.remove(layer);layer.geometry.dispose();layer.material.dispose();});
-    };
+    return ()=>dustLayers.forEach(layer=>{scene.remove(layer);layer.geometry.dispose();layer.material.dispose();});
   }, [graphInstance]);
 
   useEffect(() => {
@@ -1235,13 +1451,8 @@ export default function Constellation() {
     };
   }, [ambientMotion, graphInstance]);
   const fullNetwork = useMemo(() => buildNetwork(snapshot), [snapshot]);
-  const roleNetwork = useMemo(() => role ? buildNetwork(snapshot, role) : fullNetwork, [role, snapshot, fullNetwork]);
-  const network = useMemo(() => {
-    if (!excludedGroups.size) return roleNetwork;
-    const nodes = roleNetwork.nodes.filter(node => !excludedGroups.has(node.group));
-    const ids = new Set(nodes.map(node => node.id));
-    return { nodes, links: roleNetwork.links.filter(link => ids.has(link.source) && ids.has(link.target)) };
-  }, [roleNetwork, excludedGroups]);
+  const flatLayout = useMemo(()=>compact?mobileLayout(fullNetwork):new Map(),[compact,fullNetwork]);
+  const network = useMemo(() => role ? buildNetwork(snapshot, role) : fullNetwork, [role, snapshot, fullNetwork]);
   const personFilms = useMemo(() => filmsByPerson(fullNetwork), [fullNetwork]);
   const roleOptions = useMemo(() => [...new Set(fullNetwork.links.flatMap(link => link.roles))]
     .sort((a, b) => roleLabel(a).localeCompare(roleLabel(b), "fr")), [fullNetwork]);
@@ -1285,18 +1496,78 @@ export default function Constellation() {
   // La sélection conserve son fondu, mais n'immobilise plus le ciel.
   // Les interactions et les cadrages relancent le délai de reprise.
   const holdDrift = useCameraDrift(graphInstance, ambientMotion, listMode);
+
+  // L'URL reste partageable. Les actions manuelles remplacent le paramètre
+  // sans créer une entrée dans l'historique à chaque clic.
+  const updatePersonUrl=useCallback((personId="")=>{
+    handledPerson.current=personId;
+    pendingPersonFocus.current=null;
+    setPersonLinkNotice("");
+    if(requestedPerson===personId)return;
+    const params=new URLSearchParams(searchParams);
+    if(personId)params.set("personne",personId);
+    else params.delete("personne");
+    setSearchParams(params,{replace:true});
+  },[requestedPerson,searchParams,setSearchParams]);
+
+  useEffect(()=>{
+    // Attendre le premier chargement réussi du catalogue et des génériques.
+    // Ne jamais réimposer une sélection sur chaque rafraîchissement Realtime.
+    if(!snapshot||handledPerson.current===requestedPerson)return;
+    const previous=handledPerson.current;
+    handledPerson.current=requestedPerson;
+    pendingPersonFocus.current=null;
+    setPersonLinkNotice("");
+    if(!requestedPerson){
+      if(previous)setSelectedId(null);
+      return;
+    }
+    const node=resolvePersonLink(fullNetwork,requestedPerson);
+    if(!node){
+      setSelectedId(null);
+      setPersonLinkNotice("Cette personne est introuvable dans les génériques publiés.");
+      return;
+    }
+    // Afficher toutes ses collaborations même si un filtre était appliqué.
+    if(role)fitted.current=false;
+    setRole("");
+    setQuery("");
+    setSelectedId(node.id);
+    setPanelOpen(true);
+    holdDrift(2500);
+    pendingPersonFocus.current=node.id;
+  },[snapshot,requestedPerson,fullNetwork,role,holdDrift]);
+
+  const focusRequestedPerson=useCallback(()=>{
+    const id=pendingPersonFocus.current;
+    if(!id||selectedId!==id||!selectedNode)return false;
+    const graph=graphRef.current;
+    const members=graphData.nodes.filter(node=>selectedNeighbors.has(node.id));
+    if(!graph||!members.some(node=>node.id===id)||members.some(node=>![node.x,node.y,node.z].every(Number.isFinite)))return false;
+    const done=frameNetwork(graph,members,size,reducedMotion.current?0:1050,1.08);
+    if(done){
+      pendingPersonFocus.current=null;
+      holdDrift(2000);
+    }
+    return done;
+  },[selectedId,selectedNode,selectedNeighbors,graphData,size,holdDrift]);
+  useEffect(()=>{
+    // Une navigation vers un autre lien profond dans une scène déjà chargée.
+    // Pour le premier affichage, attendre onEngineStop afin de cadrer le nuage stabilisé.
+    if(fitted.current)focusRequestedPerson();
+  },[focusRequestedPerson]);
+
   const paintStar = useCallback((star, node, now) => {
     const transition = starTransitions.current.get(node.id);
     const value = transition ? sampleStar(transition, now) : starTarget(node, appearance.current);
-    const motion = surfaceMotion(node, readMotionClock(motionClock.current, now), star.userData.lbvSeed);
     const radius = value.diameter / 2;
     if (star.scale.x !== radius) star.scale.setScalar(radius);
-    for (const child of star.children) {
-      if (!child.userData?.lbvHalo) continue;
-      const breath = child.userData.lbvFlare ? motion.coreBreath : motion.haloBreath;
-      child.material.opacity = value.opacity * Math.min(1, child.userData.lbvHaloStrength * breath);
-      // Quelques degrés de scintillement très lent, sans flash.
-      if (child.userData.lbvFlare) child.material.rotation = child.userData.lbvAngle + motion.rotation * 0.07;
+    const chosen=appearance.current.selectedId===node.id;
+    for(const child of star.children){
+      if(!child.userData?.lbvHalo)continue;
+      const type=child.userData.lbvLayer;
+      const strength=type==="ring"?(chosen?0.88:0):type==="halo"?(chosen?0.46:0.16):child.userData.lbvHaloStrength;
+      child.material.opacity=value.opacity*strength;
     }
   }, []);
 
@@ -1311,31 +1582,30 @@ export default function Constellation() {
     const tint = new Color(node.color);
     const white = new Color("#ffffff");
     const layers = [
-      { texture: starTexture, scale: isFilm ? 10.1 : 8.1, strength: isFilm ? 0.78 : 0.75, white: 0.025, order: -3 },
-      { texture: starTexture, scale: isFilm ? 5.5 : 4.6, strength: 1.0, white: 0.12, order: -2 },
-      { texture: flareTexture, scale: isFilm ? 5.4 : 4.0, strength: 0.97, white: isFilm ? 0.76 : 0.83, order: -1, flare: true },
+      { texture:starTexture,scale:isFilm?3.5:3.0,strength:0.16,color:tint,order:-3,type:"halo" },
+      { texture:ringTexture,scale:1.75,strength:0,color:tint,order:-2,type:"ring" },
+      { texture:discTexture,scale:1.05,strength:1,color:tint,order:-1,type:"disc" },
+      ...(isFilm?[{texture:discTexture,scale:0.34,strength:0.76,color:white,order:0,type:"center"}]:[]),
     ];
     for (const layer of layers) {
       if (!layer.texture) continue;
       const sprite = new Sprite(new SpriteMaterial({
-        map: layer.texture.clone(),
-        blending: AdditiveBlending, transparent: true, depthWrite: false,
-        color: tint.clone().lerp(white, layer.white), opacity: layer.strength, toneMapped: false,
+        map:layer.texture.clone(),blending:layer.type==="halo"?AdditiveBlending:NormalBlending,
+        transparent:true,depthWrite:false,color:layer.color,opacity:layer.strength,toneMapped:false,
       }));
       sprite.material.map.needsUpdate = true;
-      sprite.scale.set(layer.scale, layer.scale, 1);
+      sprite.scale.set(layer.scale,layer.scale,1);
       sprite.renderOrder = layer.order;
       sprite.userData.lbvHalo = true;
+      sprite.userData.lbvLayer = layer.type;
       sprite.userData.lbvHaloStrength = layer.strength;
-      sprite.userData.lbvFlare = Boolean(layer.flare);
-      sprite.userData.lbvAngle = (star.userData.lbvSeed % 2 - 1) * 0.045;
       sprite.raycast = () => {};
       star.add(sprite);
     }
     paintStar(star, node, performance.now());
     star.onBeforeRender = () => paintStar(star, node, performance.now());
     return star;
-  }, [starTexture, flareTexture, paintStar]);
+  }, [starTexture, discTexture, ringTexture, paintStar]);
 
   const makeBeam = useCallback(link => {
     const style = beamStyle(link, appearance.current);
@@ -1348,7 +1618,7 @@ export default function Constellation() {
       vertexShader: BEAM_VERTEX, fragmentShader: BEAM_FRAGMENT,
       transparent: true, depthWrite: false, toneMapped: false, blending: AdditiveBlending,
     });
-    const beam = new Mesh(new CylinderGeometry(1.7,1.7,1,16,1,true), material);
+    const beam = new Mesh(new CylinderGeometry(0.85,0.85,1,12,1,true), material);
     beam.renderOrder = -10;
     beam.userData.lbvBeam = true;
     let lastPaint = performance.now();
@@ -1372,7 +1642,9 @@ export default function Constellation() {
   // Réappliquer le fondu aux objets réellement présents dans la scène.
   // La transition continue même lorsque le moteur physique s'est arrêté.
   useLayoutEffect(() => {
-    const next = { selectedId, hasSelection: Boolean(selectedNode), neighbors: selectedNeighbors, q, hoveredGroup };
+    if (compact) return;
+    const next = { selectedId, hasSelection: Boolean(selectedNode), neighbors: selectedNeighbors, q, group:desktopGroup,
+      groups:new Map(graphData.nodes.map(n=>[n.id,n.group])), names:new Map(graphData.nodes.map(n=>[n.id,normalize(n.name)])) };
     const previous = appearance.current;
     const now = performance.now();
     const duration = reducedMotion.current ? 0 : STAR_FADE_MS;
@@ -1405,7 +1677,7 @@ export default function Constellation() {
     }
     update(now);
     return () => { stopped = true; if (frame !== undefined) cancelAnimationFrame(frame); };
-  }, [selectedId, selectedNode, selectedNeighbors, q, hoveredGroup, graphData, paintStar]);
+  }, [selectedId, selectedNode, selectedNeighbors, q, graphData, paintStar, compact, desktopGroup]);
 
   const hasSelection = Boolean(selectedNode);
   const linkColor = useCallback(link => {
@@ -1420,26 +1692,46 @@ export default function Constellation() {
     const duration = reducedMotion.current ? 0 : 950;
     if (!frameNetwork(graph,graphData.nodes,size,duration)) graph?.zoomToFit(duration,24);
   }, [holdDrift,graphData,size]);
-  const clearSelection = () => { holdDrift(); setSelectedId(null); };
+  function zoomDesktop(factor){
+    const graph=graphRef.current;
+    const camera=graph?.camera();
+    const controls=graph?.controls();
+    if(!camera?.position||!controls?.target)return;
+    const offset=new Vector3().copy(camera.position).sub(controls.target);
+    const distance=offset.length();
+    if(distance<0.0001)return;
+    const desired=Math.max(24,Math.min(20000,distance*factor));
+    offset.multiplyScalar(desired/distance).add(controls.target);
+    holdDrift(1000);
+    graph.cameraPosition({x:offset.x,y:offset.y,z:offset.z},controls.target,reducedMotion.current?0:180);
+  }
+  const clearSelection = useCallback(()=>{
+    holdDrift();
+    setSelectedId(null);
+    updatePersonUrl("");
+  },[holdDrift,updatePersonUrl]);
 
   useEffect(() => {
     if (!selectedId) return;
-    const onKey = event => { if (event.key === "Escape") { holdDrift(); setSelectedId(null); } };
+    const onKey = event => { if (event.key === "Escape") clearSelection(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId, holdDrift]);
+  }, [selectedId, clearSelection]);
 
   function selectNode(id) {
     const node = fullNetwork.nodes.find(n => n.id === id);
     if (!node) return;
-    if (excludedGroups.has((roleNetwork.nodes.find(n => n.id === id) || node).group)) return;
     // Un film sélectionné affiche son générique complet, même après un filtre métier.
     if (!network.nodes.some(n => n.id === id) || (node.type === "film" && role)) {
       setRole("");
     }
     holdDrift();
+    updatePersonUrl(node.type==="personne"?node.dbId:"");
     setSelectedId(id);
     setPanelOpen(true);
+    if (compact) { setListMode(false); setMobileGroup(""); setSheetExpanded(false); return; }
+    setHoverGroup("");setPinnedGroup("");
+    if(listMode&&webgl){setListMode(false);fitted.current=false;return;}
     // Garder le reste du réseau dans le champ lorsqu'on choisit un film.
     // L'utilisateur peut ensuite cadrer le nuage s'il le souhaite.
     if (node.type === "film") return;
@@ -1452,7 +1744,7 @@ export default function Constellation() {
   function selectFromGraph(node) {
     if (node.type === "personne") {
       const films = personFilms.get(node.id) || [];
-      if (films.length === 1 && network.nodes.some(n => n.id === films[0])) {
+      if (films.length === 1) {
         selectNode(films[0]);
         return;
       }
@@ -1517,199 +1809,235 @@ export default function Constellation() {
     }
   }
   const changeRole = event => {
-    holdDrift();
+    clearSelection();
     fitted.current = false;
     setRole(event.target.value);
-    setSelectedId(null);
   };
   const changeView = () => {
     holdDrift();
     fitted.current = false;
-    if (!listMode) { setExpanded(true); setPanelOpen(true); }
+    if (!listMode) { clearSelection(); setExpanded(true); setPanelOpen(true); }
+    setHoverGroup("");
     setListMode(value => !value);
   };
 
+  if (compact) {
+    const detailsOpen=Boolean(selectedNode && panelOpen && !listMode);
+    return (
+      <section ref={screenRef} tabIndex={-1} aria-label="La Constellation"
+        className="fixed inset-0 z-[60] flex h-[100dvh] w-full flex-col overflow-hidden bg-[#08090b] text-white outline-none"
+        style={{fontFamily:'"Space Grotesk", sans-serif',paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/15 bg-[#08090b] px-3 py-2">
+          <Link to="/" aria-label="Retour à l’accueil" className="grid h-11 w-9 shrink-0 place-items-center text-xl text-white/75">←</Link>
+          <h1 className="min-w-0 flex-1 text-[clamp(1rem,4.4vw,1.55rem)] font-bold uppercase leading-none tracking-[-0.06em]">LA CONSTELLATION</h1>
+          <button type="button" ref={panelToggleRef} onClick={()=>{
+            setListMode(v=>!v);
+            setExpanded(true);
+          }} className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg border border-white/20 px-3 text-xs font-bold">
+            {listMode?"Carte":"Explorer"}
+            <span aria-hidden="true">{listMode?"↗":"⌕"}</span>
+          </button>
+        </header>
+        {(error||personLinkNotice)&&<div role="status" className="flex shrink-0 items-center justify-between gap-3 border-b border-white/15 px-4 py-2 text-xs text-white/70">
+          <span>{error||personLinkNotice}</span>
+          {error?<button type="button" onClick={refresh} className="underline">Réessayer</button>:<button type="button" onClick={()=>updatePersonUrl("")} className="underline">Fermer</button>}
+        </div>}
+        {listMode ? (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5" ref={panelRef}>
+            <div className="mb-5">
+              <label htmlFor="mobile-constellation-search" className="sr-only">Rechercher un film ou une personne</label>
+              <div className="relative">
+                <input id="mobile-constellation-search" type="search" value={query} onChange={e=>{
+                  clearSelection();setQuery(e.target.value);setExpanded(true);
+                }} placeholder="Un film, une personne…" className="min-h-[48px] w-full rounded-lg border border-white/20 bg-white/[0.05] px-4 pr-12 text-base text-white placeholder:text-white/45 focus:border-[#FFB800] focus:outline-none [&::-webkit-search-cancel-button]:hidden"/>
+                {query&&<button type="button" onClick={()=>setQuery("")} aria-label="Effacer la recherche" className="absolute right-0 top-0 h-12 w-12 text-xl text-white/65">×</button>}
+              </div>
+              <label htmlFor="mobile-constellation-role" className="sr-only">Métier</label>
+              <select id="mobile-constellation-role" value={role} onChange={changeRole} className="mt-3 min-h-[44px] w-full rounded-lg border border-white/20 bg-[#111317] px-3 text-base text-white">
+                <option value="">Tous les métiers</option>
+                {roleOptions.map(option=><option key={option} value={option}>{roleLabel(option)}</option>)}
+              </select>
+            </div>
+            {snapshot?<BrowseList nodes={network.nodes} selectedId={selectedId} onSelect={selectNode}
+              query={query} role={role} expanded={expanded} setExpanded={setExpanded} kind={browseKind}
+              onKindChange={setBrowseKind} sort={browseSorts[browseKind]}
+              onSortChange={value=>setBrowseSorts(current=>({...current,[browseKind]:value}))} compact/>:<p role="status" className="text-sm text-white/60">{error?"Réseau indisponible.":"Chargement du réseau…"}</p>}
+            <div className="mt-6 flex items-center justify-end border-t border-white/15 py-4 text-xs text-white/55">
+              <button type="button" onClick={refresh} disabled={refreshing} className="min-h-[44px] underline">{refreshing?"Actualisation…":"Actualiser"}</button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {(role||query||(selectedNode&&!detailsOpen))&&<div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-3 py-1 text-xs">
+              {(role||query)&&<button type="button" onClick={()=>{setRole("");setQuery("");clearSelection();}} className="min-h-[40px] rounded-lg border border-white/15 bg-[#111317] px-3 text-white">Effacer les filtres ×</button>}
+              {selectedNode&&!detailsOpen&&<button type="button" onClick={()=>setPanelOpen(true)} className="min-h-[40px] rounded-lg border border-white/15 bg-[#111317] px-3 text-white">Détails ↗</button>}
+            </div>}
+            {!snapshot||!network.nodes.length?(
+              <div className="grid min-h-0 flex-1 place-items-center px-6 text-center text-sm text-white/55" role="status">{!snapshot?(error?"Réseau indisponible.":"Chargement de la constellation…"):"Aucun film pour ce filtre."}</div>
+            ):<MobileMap network={network} layout={flatLayout} selectedId={selectedNode?.id} neighbors={selectedNeighbors} query={query}
+              group={mobileGroup} motionReduced={motionReduced} onSelect={selectNode} onClear={clearSelection}/>}
+            <div className="flex shrink-0 flex-wrap justify-center gap-x-1 border-t border-white/10 px-2 py-1" role="group" aria-label="Mettre un métier en évidence">
+              {Object.entries(PALETTE).map(([key,item])=><button type="button" key={key} aria-pressed={mobileGroup===key}
+                onClick={()=>{if(selectedNode)clearSelection();setMobileGroup(current=>current===key?"":key);}}
+                className={`flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-1.5 text-[11px] transition-colors ${mobileGroup===key?"bg-white/10 text-white":mobileGroup?"text-white/40":"text-white/75"}`}>
+                <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{backgroundColor:item.color}}/>{item.label}
+              </button>)}
+            </div>
+            {detailsOpen&&<aside key={selectedNode.id} ref={panelRef} aria-label="Détails de la sélection"
+              className="flex min-h-0 shrink-0 flex-col overflow-hidden rounded-t-2xl border-t border-white/20 bg-[#101115]"
+              style={{height:sheetExpanded?"min(68%, max(120px, calc(100dvh - 190px)))":"min(44%, max(110px, calc(100dvh - 210px)))"}}>
+              <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4">
+                <button type="button" onClick={()=>setSheetExpanded(v=>!v)} aria-expanded={sheetExpanded} className="flex min-h-[44px] items-center gap-2 text-xs text-white/70">
+                  <span aria-hidden="true">{sheetExpanded?"↓":"↑"}</span>{sheetExpanded?"Réduire":"Agrandir"}
+                </button>
+                <button type="button" onClick={clearSelection} className="min-h-[44px] text-xs text-white/65">Tout le réseau</button>
+                <button type="button" onClick={()=>setPanelOpen(false)} aria-label="Masquer les détails" className="h-11 w-11 text-xl text-white/70">×</button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3">
+                <NodeDetails node={selectedNode} network={fullNetwork} onSelect={selectNode} onClose={clearSelection} compact/>
+              </div>
+            </aside>}
+          </>
+        )}
+      </section>
+    );
+  }
+
+  // La scène occupe toute la page ; le titre et les commandes flottent au-dessus.
+  const toolbarClass="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/15 bg-[#111317]/90 text-white/85 transition-colors hover:border-white/35 hover:bg-[#1b1e23] hover:text-white focus-visible:outline focus-visible:outline-[#FFB800] disabled:opacity-40";
+  const explorerClass="flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg border border-white/20 bg-[#111317]/90 px-4 text-sm font-bold transition-colors hover:bg-[#1b1e23] focus-visible:outline focus-visible:outline-[#FFB800]";
   return (
     <section ref={screenRef} tabIndex={-1} aria-label="La Constellation"
-      className="fixed inset-0 z-[60] flex h-[100dvh] w-full flex-col overflow-hidden bg-black text-white outline-none"
-      style={{ fontFamily: '"Space Grotesk", sans-serif' }}>
-      <header className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/15 bg-black px-3 py-3 sm:px-5">
-        <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-5">
-          <Link to="/" className="shrink-0 rounded px-2 py-2 text-sm text-white/65 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-[#FFB800]" aria-label="Quitter la Constellation">
-            <span aria-hidden="true">←</span><span className="ml-1 hidden sm:inline">Accueil</span>
-          </Link>
-          <h1 className="min-w-0 text-[clamp(1rem,3vw,2.4rem)] font-bold uppercase leading-none tracking-[-0.06em]">LA CONSTELLATION.</h1>
+      className="fixed inset-0 z-[60] overflow-hidden bg-[#08090b] text-white outline-none"
+      style={{fontFamily:'"Space Grotesk", sans-serif'}}>
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-4 px-5 py-4 lg:px-7">
+        <div className="flex min-w-0 items-center gap-3 lg:gap-4">
+          <Link to="/" aria-label="Retour à l’accueil" title="Retour à l’accueil"
+            className="pointer-events-auto grid h-11 w-11 shrink-0 place-items-center rounded-lg text-xl text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-[#FFB800]">←</Link>
+          <h1 className="min-w-0 text-[clamp(1.45rem,2.65vw,2.65rem)] font-bold uppercase leading-none tracking-[-0.06em]"
+            style={{textShadow:"0 2px 16px #08090b"}}>LA CONSTELLATION</h1>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {webgl && <button type="button" onClick={changeView} title={listMode ? "Vue 3D" : "Vue liste"}
-            className="rounded border border-white/15 px-2.5 py-2 text-xs font-medium text-white/75 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-[#FFB800]">
-            {listMode ? "Vue 3D" : "Liste"}
-          </button>}
-          {canFullscreen && <button type="button" onClick={toggleFullscreen}
-            title={nativeFullscreen ? "Quitter le plein écran" : "Plein écran"}
-            aria-label={nativeFullscreen ? "Quitter le plein écran" : "Plein écran"}
-            className="flex items-center gap-2 rounded border border-white/15 p-2 text-xs text-white/75 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-[#FFB800]">
-            <ScreenIcon exit={nativeFullscreen}/><span className="hidden lg:inline">{nativeFullscreen ? "Quitter le plein écran" : "Plein écran"}</span>
-          </button>}
-          {!listMode && <button ref={panelToggleRef} type="button"
-            onClick={() => panelOpen ? closePanel() : setPanelOpen(true)}
-            aria-controls="constellation-explorer" aria-expanded={panelOpen}
-            aria-label={panelOpen ? "Rétracter le panneau Explorer" : "Ouvrir le panneau Explorer"}
-            className="flex items-center gap-2 rounded border border-white/20 p-2 text-xs font-bold hover:bg-white/10 focus-visible:outline focus-visible:outline-[#FFB800]">
-            <PanelIcon open={panelOpen}/><span className="hidden sm:inline">{panelOpen ? "Rétracter" : "Explorer"}</span>
-          </button>}
+        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+          {canFullscreen&&<button type="button" onClick={toggleFullscreen}
+            title={nativeFullscreen?"Quitter le plein écran":"Plein écran"} aria-label={nativeFullscreen?"Quitter le plein écran":"Plein écran"}
+            className={toolbarClass}><ScreenIcon exit={nativeFullscreen}/></button>}
+          <button type="button" ref={panelToggleRef}
+            onClick={()=>listMode?changeView():panelOpen?closePanel():setPanelOpen(true)}
+            aria-controls="constellation-explorer" aria-expanded={listMode||panelOpen}
+            className={explorerClass}>
+            {listMode?"Carte":panelOpen?"Fermer":"Explorer"}
+            {listMode?<span aria-hidden="true">↗</span>:panelOpen?<span aria-hidden="true" className="text-xl leading-none">×</span>:<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>}
+          </button>
         </div>
       </header>
-      {(error || fullscreenNotice) && <div role="status" className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/15 bg-black px-4 py-2 text-xs text-white/75">
-        <span>{error || fullscreenNotice}</span>
-        {error ? <button type="button" onClick={refresh} className="underline hover:text-[#FFB800]">Réessayer</button>
-          : <button type="button" onClick={() => setFullscreenNotice("")} className="underline">Fermer</button>}
+
+      {(error||fullscreenNotice||personLinkNotice)&&<div role="status" className="absolute left-5 top-[78px] z-30 flex max-w-[calc(100%_-_2.5rem)] items-center gap-3 rounded-lg border border-white/15 bg-[#111317] px-4 py-3 text-xs text-white/80">
+        <span>{error||fullscreenNotice||personLinkNotice}</span>
+        {error?<button type="button" onClick={refresh} className="shrink-0 underline">Réessayer</button>:<button type="button" onClick={()=>fullscreenNotice?setFullscreenNotice(""):updatePersonUrl("")} className="shrink-0 underline">Fermer</button>}
       </div>}
 
-      <div className="relative min-h-0 flex-1 overflow-hidden">
-        {!listMode && <div ref={hostRef} onPointerDownCapture={() => holdDrift()} onWheelCapture={() => holdDrift()} onKeyDownCapture={() => holdDrift()} className={`absolute inset-0 overflow-hidden bg-black ${panelOpen ? "md:right-[360px]" : ""}`}>
-              {!snapshot && !error ? (
-                <div role="status" className="absolute inset-0 flex items-center justify-center p-4 text-sm text-white/65">Chargement de la constellation…</div>
-              ) : !snapshot && error ? (
-                <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-white/55">Le réseau est momentanément indisponible.</div>
-              ) : !graphData.nodes.length ? (
-                <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-white/55">Aucun film ne correspond à ce filtre.</div>
-              ) : !webgl ? (
-                <GraphFallback onList={() => { setExpanded(true); setPanelOpen(true); setListMode(true); }} />
-              ) : size.width > 0 && size.height > 0 && (
-                <GraphBoundary onList={() => { setExpanded(true); setPanelOpen(true); setListMode(true); }}>
-                  <Suspense fallback={<div role="status" className="absolute inset-0 grid place-items-center text-sm text-white/65">Ouverture de la vue 3D…</div>}>
-                    <ForceGraph3D
-                      ref={connectGraph}
-                      graphData={graphData}
-                      width={size.width}
-                      height={size.height}
-                      backgroundColor="#000000"
-                      controlType="orbit"
-                      showNavInfo={false}
-                      nodeColor="color"
-                      nodeThreeObject={makeStar}
-                      nodeRelSize={4}
-                      nodeVal={graphNodeValue}
-                      nodeOpacity={0.96}
-                      nodeResolution={32}
-                      nodeLabel={graphNodeLabel}
-                      linkColor={linkColor}
-                      linkOpacity={selectedNode ? 0.72 : 0.60}
-                      linkThreeObject={makeBeam}
-                      linkThreeObjectExtend={false}
-                      linkPositionUpdate={positionBeam}
-                      linkWidth={0.5}
-                      enableNodeDrag={false}
-                      warmupTicks={35}
-                      cooldownTicks={200}
-                      onNodeClick={selectFromGraph}
-                      onLinkClick={selectLink}
-                      linkHoverPrecision={5}
-                      onBackgroundClick={selectCloud}
-                      onEngineStop={() => {
-                        if (!fitted.current && graphData.nodes.length) {
-                          fitted.current = true;
-                          zoomToFit();
-                        }
-                      }}
-                    />
-                  </Suspense>
-                </GraphBoundary>
-              )}
+      {!listMode&&<div ref={hostRef} onPointerDownCapture={()=>holdDrift()} onWheelCapture={()=>holdDrift()} onKeyDownCapture={()=>holdDrift()}
+        className={`absolute inset-0 overflow-hidden bg-[#08090b] ${panelOpen?"right-[368px]":""}`}>
+        {!snapshot&&!error?<div role="status" className="absolute inset-0 grid place-items-center text-sm text-white/65">Chargement de la constellation…</div>
+          :!snapshot&&error?<div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-white/55">Le réseau est momentanément indisponible.</div>
+          :!graphData.nodes.length?<div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-white/55">Aucun film ne correspond à ce filtre.</div>
+          :!webgl?<GraphFallback onList={()=>{setExpanded(true);setPanelOpen(true);setListMode(true);}}/>
+          :size.width>0&&size.height>0&&<GraphBoundary onList={()=>{setExpanded(true);setPanelOpen(true);setListMode(true);}}>
+            <Suspense fallback={<div role="status" className="absolute inset-0 grid place-items-center text-sm text-white/65">Ouverture de la vue 3D…</div>}>
+              <ForceGraph3D ref={connectGraph} graphData={graphData} width={size.width} height={size.height}
+                backgroundColor="#08090b" controlType="orbit" showNavInfo={false} nodeColor="color"
+                nodeThreeObject={makeStar} nodeRelSize={4} nodeVal={graphNodeValue} nodeOpacity={0.96}
+                nodeResolution={32} nodeLabel={graphNodeLabel} linkColor={linkColor}
+                linkOpacity={selectedNode?0.72:0.60} linkThreeObject={makeBeam} linkThreeObjectExtend={false}
+                linkPositionUpdate={positionBeam} linkWidth={0.5} enableNodeDrag={false} warmupTicks={35}
+                cooldownTicks={200} onNodeClick={selectFromGraph} onLinkClick={selectLink} linkHoverPrecision={5}
+                onBackgroundClick={selectCloud} onEngineStop={()=>{
+                  if(focusRequestedPerson()){fitted.current=true;return;}
+                  if(!fitted.current&&graphData.nodes.length){fitted.current=true;zoomToFit();}
+                }}/>
+              <DesktopMapLabels graph={graphInstance} graphNodes={graphData.nodes} size={size} network={network} selectedId={selectedNode?.id}
+                neighbors={selectedNeighbors} query={query} group={desktopGroup}/>
+            </Suspense>
+          </GraphBoundary>}
+      </div>}
 
-        </div>}
+      {!listMode&&webgl&&<div className={`absolute top-[88px] z-10 flex flex-col gap-1.5 ${panelOpen?"right-[382px]":"right-5 lg:right-7"}`}>
+        <button type="button" className={toolbarClass} onClick={()=>zoomDesktop(1/1.35)} disabled={!graphData.nodes.length}
+          title="Zoom avant" aria-label="Zoom avant"><span className="text-2xl">+</span></button>
+        <button type="button" className={toolbarClass} onClick={()=>zoomDesktop(1.35)} disabled={!graphData.nodes.length}
+          title="Zoom arrière" aria-label="Zoom arrière"><span className="text-2xl">−</span></button>
+        <button type="button" className={toolbarClass} onClick={zoomToFit} disabled={!graphData.nodes.length}
+          title="Recentrer tout le réseau" aria-label="Recentrer tout le réseau"><span className="text-xl">⌖</span></button>
+        <button type="button" aria-pressed={ambientMotion} disabled={motionReduced}
+          onClick={()=>{holdDrift();setDriftEnabled(v=>!v);}} className={`${toolbarClass} mt-2`}
+          title={motionReduced?"Animations réduites selon vos préférences":ambientMotion?"Mettre la dérive en pause":"Reprendre la dérive"}
+          aria-label={ambientMotion?"Mettre la dérive en pause":"Reprendre la dérive"}>
+          {ambientMotion?<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 5v14M15 5v14"/></svg>:<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="m9 5 10 7-10 7z"/></svg>}
+        </button>
+      </div>}
 
-        {!listMode && webgl && <div className="absolute left-3 top-3 z-10 flex max-w-[calc(100%_-_1.5rem)] flex-wrap gap-2 sm:left-5 sm:top-5">
-          <button type="button" onClick={zoomToFit} disabled={!graphData.nodes.length}
-            className="rounded border border-white/20 bg-black/80 px-3 py-2 text-xs font-medium text-white hover:border-[#FFB800] hover:text-[#FFB800] disabled:opacity-40 focus-visible:outline focus-visible:outline-[#FFB800]">Recentrer</button>
-          <button type="button" aria-pressed={ambientMotion} disabled={motionReduced}
-            onClick={() => { holdDrift(); setDriftEnabled(value => !value); }}
-            title={motionReduced ? "Animations réduites selon vos préférences système" : "Activer ou mettre en pause la dérive et les animations des astres"}
-            className={`flex items-center gap-2 rounded border bg-black/80 px-3 py-2 text-xs font-medium focus-visible:outline focus-visible:outline-[#FFB800] disabled:opacity-40 ${ambientMotion ? "border-white/30 text-white hover:border-[#FFB800]" : "border-white/15 text-white/55 hover:text-white"}`}>
-            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${ambientMotion ? "bg-[#00C49A] shadow-[0_0_8px_#00C49A]" : "bg-white/35"}`}/>
-            {ambientMotion ? "Dérive active" : "Dérive en pause"}
-          </button>
-          {selectedNode && <button type="button" onClick={focusSelection}
-            className="rounded border border-[#FFB800]/45 bg-black/80 px-3 py-2 text-xs font-medium text-[#FFB800] hover:bg-[#FFB800] hover:text-black focus-visible:outline focus-visible:outline-[#FFB800]">Cadrer la sélection</button>}
-          {selectedNode && <button type="button" onClick={clearSelection}
-            className="rounded border border-white/20 bg-black/80 px-3 py-2 text-xs text-white/75 hover:text-white focus-visible:outline focus-visible:outline-[#FFB800]">Tout le réseau</button>}
-        </div>}
+      {!listMode&&(selectedNode||query||role)&&<div className={`absolute z-10 left-7 flex flex-wrap items-center gap-2 ${error||fullscreenNotice||personLinkNotice?"top-[132px]":"top-[88px]"} ${panelOpen?"right-[435px]":"right-20"}`}>
+        {selectedNode&&<>
+          <button type="button" onClick={focusSelection} className="min-h-[40px] rounded-lg border border-white/15 bg-[#111317]/90 px-3 text-xs font-medium hover:bg-white/10">Cadrer</button>
+          <button type="button" onClick={clearSelection} className="min-h-[40px] rounded-lg border border-white/15 bg-[#111317]/90 px-3 text-xs font-medium hover:bg-white/10">Tout le réseau</button>
+        </>}
+        {(query||role)&&<button type="button" onClick={()=>{setRole("");setQuery("");clearSelection();}} className="min-h-[40px] rounded-lg border border-white/15 bg-[#111317]/90 px-3 text-xs font-medium hover:bg-white/10">Effacer les filtres ×</button>}
+      </div>}
 
-        {!listMode && <div className={`pointer-events-none absolute bottom-3 left-3 right-3 z-10 sm:bottom-5 sm:left-5 ${panelOpen ? "max-md:hidden md:right-[380px]" : "md:right-5"}`}>
-          {selectedNode && <div className="mb-3 inline-block max-w-full rounded border border-white/15 bg-black/80 px-3 py-2 text-sm font-bold backdrop-blur-md" style={{ color: selectedNode.color }}>{selectedNode.name}</div>}
-          <div className="pointer-events-auto inline-flex max-w-full flex-wrap gap-x-4 gap-y-2 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-[10px] text-white/85 backdrop-blur-md sm:text-xs">
-            {Object.entries(PALETTE).map(([group, item]) => {
-              const excluded = excludedGroups.has(group);
-              return <button key={group} type="button" aria-pressed={!excluded}
-                title={`${excluded ? "Afficher" : "Masquer"} : ${item.label}`}
-                onPointerEnter={event => { if (event.pointerType === "mouse" && !excluded) setHoveredGroup(group); }}
-                onPointerLeave={() => setHoveredGroup(null)}
-                onBlur={() => setHoveredGroup(null)}
-                onClick={() => {
-                  holdDrift();
-                  setHoveredGroup(null);
-                  if (!excluded && selectedNode?.group === group) setSelectedId(null);
-                  setExcludedGroups(current => {
-                    const next = new Set(current);
-                    if (next.has(group)) next.delete(group); else next.add(group);
-                    return next;
-                  });
-                }}
-                className={`flex cursor-pointer items-center gap-1.5 rounded transition-opacity focus-visible:outline focus-visible:outline-[#FFB800] ${excluded ? "opacity-35 line-through" : hoveredGroup && hoveredGroup !== group ? "opacity-50" : "opacity-100"}`}>
-                <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color, boxShadow: excluded ? "none" : `0 0 9px ${item.color}70` }} />{item.label}
-              </button>;
-            })}
-          </div>
-          <p className="ml-3 mt-2 hidden text-[10px] text-white/50 sm:block">Survoler une catégorie pour la mettre en évidence · cliquer pour la masquer ou la réafficher. Glisser pour tourner · zoomer à la molette. La dérive reprend doucement après 1,8 s d’inactivité.</p>
-        </div>}
+      {!listMode&&<div className={`pointer-events-none absolute bottom-5 left-5 z-10 lg:left-7 ${panelOpen?"right-[380px]":"right-5"}`}>
+        <div className="pointer-events-auto inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-white/10 bg-[#111317]/90 px-2 py-1 backdrop-blur-md" role="group" aria-label="Mettre un métier en évidence"
+          onMouseLeave={()=>setHoverGroup("")}>
+          {Object.entries(PALETTE).map(([key,item])=><button type="button" key={key} aria-pressed={pinnedGroup===key}
+            onMouseEnter={()=>setHoverGroup(key)} onFocus={()=>setHoverGroup(key)} onBlur={()=>setHoverGroup("")}
+            onClick={()=>setPinnedGroup(current=>current===key?"":key)}
+            className={`flex min-h-[36px] items-center gap-2 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-[#FFB800] ${desktopGroup===key?"bg-white/10 text-white":desktopGroup?"text-white/40":"text-white/75"}`}>
+            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{backgroundColor:item.color}}/>{item.label}
+          </button>)}
+        </div>
+      </div>}
 
-        <aside ref={panelRef} id="constellation-explorer" aria-label="Explorer le réseau"
-          aria-hidden={!panelOpen && !listMode}
-          className={listMode
-            ? "absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-black"
-            : `absolute inset-x-0 bottom-0 z-20 flex max-h-[60%] flex-col overflow-y-auto overscroll-contain rounded-t-2xl border-t border-white/15 bg-[#09090b]/95 shadow-2xl transition-[transform,opacity] duration-300 ease-in-out backdrop-blur-xl motion-reduce:transition-none md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[360px] md:rounded-none md:border-l md:border-t-0 ${panelOpen ? "translate-y-0 opacity-100 md:translate-x-0" : "pointer-events-none translate-y-full opacity-0 md:translate-x-full md:translate-y-0"}`}>
-          <div className={listMode ? "mx-auto w-full max-w-3xl px-5 py-6 sm:px-8" : "min-h-0 w-full px-4 pb-5 pt-4 sm:px-5"}>
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-white/55">Explorer le réseau</h2>
-              {!listMode && <button type="button" onClick={closePanel} aria-label="Rétracter le panneau"
-                className="rounded px-2 py-1 text-xl leading-none text-white/60 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-[#FFB800]">×</button>}
+      <aside ref={panelRef} id="constellation-explorer" aria-label="Explorer le réseau" aria-hidden={!panelOpen&&!listMode}
+        className={listMode?"absolute inset-x-0 bottom-0 top-[80px] z-20 overflow-y-auto overscroll-contain bg-[#08090b]"
+          :`absolute bottom-4 right-4 top-[84px] z-20 w-[340px] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#101115]/95 shadow-2xl backdrop-blur-xl transition-[transform,opacity] duration-300 motion-reduce:transition-none ${panelOpen?"translate-x-0 opacity-100":"pointer-events-none translate-x-[calc(100%+1rem)] opacity-0"}`}
+        style={{scrollbarWidth:"thin",scrollbarColor:"#383b42 transparent"}}>
+        <div className={listMode?"mx-auto w-full max-w-3xl px-6 pb-8 pt-5":"w-full p-4"}>
+          {!listMode&&<div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="text-base font-bold">{selectedNode?"Sélection":"Explorer"}</h2>
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={changeView} title="Ouvrir la vue liste" className="min-h-[36px] rounded-lg border border-white/10 px-2.5 text-xs text-white/70 hover:bg-white/10 hover:text-white">Liste ↗</button>
+              <button type="button" onClick={closePanel} aria-label="Fermer le panneau" className="grid h-9 w-9 place-items-center rounded-lg text-xl text-white/60 hover:bg-white/10 hover:text-white">×</button>
             </div>
-            <div className="mb-5 space-y-3">
+          </div>}
+          {selectedNode?(
+            <NodeDetails key={selectedNode.id} node={selectedNode} network={fullNetwork} onSelect={selectNode} onClose={clearSelection}/>
+          ):<>
+            <div className="mb-4 space-y-2.5">
               <div className="relative">
                 <label htmlFor="constellation-search" className="sr-only">Rechercher une personne ou un film</label>
-                <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 h-3.5 w-3.5 -translate-y-[60%] rounded-full border-[1.5px] border-white/55 after:absolute after:-bottom-1 after:-right-1 after:h-[5px] after:w-[1.5px] after:-rotate-45 after:bg-white/55"/>
-                <input id="constellation-search" type="search" value={query} onChange={e => { holdDrift(); setQuery(e.target.value); setSelectedId(null); setExpanded(false); }}
-                  placeholder="Un film, une personne…" className="w-full appearance-none rounded-md border border-white/15 bg-white/[0.055] py-3 pl-11 pr-10 text-sm text-white placeholder:text-white/45 focus:border-[#FFB800] focus:outline-none [&::-webkit-search-cancel-button]:hidden"/>
-                {query && <button type="button" aria-label="Effacer la recherche" onClick={() => { holdDrift(); setQuery(""); setExpanded(false); }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-lg text-white/55 hover:bg-white/10 hover:text-white">×</button>}
+                <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/50" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+                <input id="constellation-search" type="search" value={query} onChange={e=>{clearSelection();setQuery(e.target.value);setExpanded(false);}}
+                  placeholder="Un film, une personne…" className="min-h-[46px] w-full appearance-none rounded-lg border border-white/15 bg-white/[0.05] pl-10 pr-10 text-sm text-white placeholder:text-white/45 focus:border-[#FFB800] focus:outline-none [&::-webkit-search-cancel-button]:hidden"/>
+                {query&&<button type="button" aria-label="Effacer la recherche" onClick={()=>{holdDrift();setQuery("");setExpanded(false);}}
+                  className="absolute right-0 top-0 h-[46px] w-10 text-lg text-white/65 hover:text-white">×</button>}
               </div>
               <label htmlFor="constellation-role" className="sr-only">Filtrer par fonction</label>
               <select id="constellation-role" value={role} onChange={changeRole}
-                className="h-10 w-full rounded-md border border-white/15 bg-[#111113] px-3 text-xs text-white focus:border-[#FFB800] focus:outline-none">
+                className="min-h-[42px] w-full rounded-lg border border-white/15 bg-[#111317] px-3 text-sm text-white focus:border-[#FFB800] focus:outline-none">
                 <option value="">Tous les métiers</option>
-                {roleOptions.map(option => <option key={option} value={option}>{roleLabel(option)}</option>)}
+                {roleOptions.map(option=><option key={option} value={option}>{roleLabel(option)}</option>)}
               </select>
             </div>
-            {selectedNode ? (
-              <NodeDetails key={selectedNode.id} node={selectedNode} network={fullNetwork} onSelect={selectNode} onClose={clearSelection} />
-            ) : snapshot ? (
-              <BrowseList nodes={network.nodes} selectedId={selectedId} onSelect={selectNode}
-                query={query} role={role} expanded={expanded} setExpanded={setExpanded}
-                kind={browseKind} onKindChange={setBrowseKind} sort={browseSorts[browseKind]}
-                onSortChange={value => setBrowseSorts(current => ({ ...current, [browseKind]: value }))}
-              />
-            ) : <p role="status" className="py-4 text-sm text-white/60">{error ? "Réseau indisponible." : "Chargement du réseau…"}</p>}
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-4 text-[11px] text-white/50">
-              <span>{fullNetwork.nodes.length} éléments · {fullNetwork.links.length} connexions</span>
-              <button type="button" onClick={refresh} disabled={refreshing} className="underline underline-offset-4 hover:text-white disabled:opacity-60">
-                {refreshing ? "Actualisation…" : connected ? "Actualiser" : "Actualiser maintenant"}
-              </button>
-            </div>
-            <p className="mt-3 text-[11px] leading-relaxed text-white/45">Les couleurs indiquent la fonction principale dans la sélection. Une personne peut exercer plusieurs métiers.</p>
+            {snapshot?<BrowseList nodes={network.nodes} selectedId={selectedId} onSelect={selectNode}
+              query={query} role={role} expanded={expanded} setExpanded={setExpanded} kind={browseKind}
+              onKindChange={setBrowseKind} sort={browseSorts[browseKind]}
+              onSortChange={value=>setBrowseSorts(current=>({...current,[browseKind]:value}))}/>
+              :<p role="status" className="py-4 text-sm text-white/60">{error?"Réseau indisponible.":"Chargement du réseau…"}</p>}
+          </>}
+          <div className="mt-4 flex justify-end border-t border-white/10 pt-3">
+            <button type="button" onClick={refresh} disabled={refreshing} className="min-h-[36px] text-xs text-white/55 underline-offset-4 hover:text-white hover:underline disabled:opacity-50">{refreshing?"Actualisation…":"Actualiser"}</button>
           </div>
-        </aside>
-      </div>
+        </div>
+      </aside>
     </section>
   );
 }

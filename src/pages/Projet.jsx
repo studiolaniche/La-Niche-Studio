@@ -1,6 +1,6 @@
 
 import { Link, useParams } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import DonModal from "../components/DonModal";
 import Breadcrumb from "../components/Breadcrumb";
@@ -199,6 +199,18 @@ function Detail({ label, children }) {
 
 export default function Projet() {
   const { id } = useParams();
+
+  // Revenir au lecteur lorsque la fiche d'un autre film est ouverte.
+  useLayoutEffect(() => {
+    const scrollToTop = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    };
+
+    scrollToTop();
+    const frame = window.requestAnimationFrame(scrollToTop);
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [id]);
 
   const [film, setFilm] = useState(null);
   const [loading, setLoading] = useState(true);
