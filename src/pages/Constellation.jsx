@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, NormalBlending, Points, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, Vector3 } from "three";
+import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, NormalBlending, PlaneGeometry, Points, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector2, Vector3 } from "three";
 import { supabase } from "../lib/supabaseClient";
 
 const ForceGraph3D = lazy(() => import("react-force-graph-3d"));
@@ -474,6 +474,173 @@ function createDustLayer({count, near, far, seed, brightness, tint}) {
     material.uniforms.pixelRatio.value = Math.min(2,renderer.getPixelRatio());
   };
   return points;
+}
+
+// Atlas céleste — texture monochrome, calculée une seule fois.
+// Aucun objet graphique décoratif ne fait partie du réseau ou de son hit-test.
+const ATLAS_ROTATION_SECONDS = 600;
+
+function createAtlasTexture() {
+  const size = 2048;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  // Noir charbon et grain argentique fixe : pas de bruit animé ni de clignotement.
+  const random = spaceRandom(25369);
+  const image = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    const v = (y / size - 0.5) * 2;
+    for (let x = 0; x < size; x++) {
+      const u = (x / size - 0.5) * 2;
+      const grain = (random() + random() + random() - 1.5) * 5.2;
+      const softLight = 1.9 * Math.exp(-4.3 * (u*u + v*v));
+      const tone = 8.5 + softLight + grain;
+      const i = (y * size + x) * 4;
+      image.data[i] = tone;
+      image.data[i + 1] = tone + 0.6;
+      image.data[i + 2] = tone + 1.4;
+      image.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+
+  const px = n => (n + 1) * size / 2;
+
+  // Deux familles de courbes de projection. Pas de cercle autour des films,
+  // ni de coordonnées fictives attribuées aux personnes.
+  const parallel = (t, offset) => ({
+    x: t,
+    y: offset + 0.30 * t*t - 0.15 * t * (1 - 0.2 * offset),
+  });
+  const meridian = (t, offset) => ({
+    x: offset - 0.30 * t*t + 0.19 * t * (1 + 0.18 * offset),
+    y: t,
+  });
+
+  function trace(curve, offset, major) {
+    ctx.beginPath();
+    for (let i = 0; i <= 180; i++) {
+      const t = -1.55 + 3.10 * i / 180;
+      const p = curve(t, offset);
+      if (i === 0) ctx.moveTo(px(p.x), px(p.y));
+      else ctx.lineTo(px(p.x), px(p.y));
+    }
+    ctx.lineWidth = major ? 1.2 : 0.85;
+    ctx.strokeStyle = major ? "rgba(199,207,214,0.17)" : "rgba(199,207,214,0.065)";
+    ctx.stroke();
+    if (!major) return;
+
+    // Graduations perpendiculaires au tracé, peu nombreuses et sans labels.
+    for (let i = -5; i <= 5; i++) {
+      const t = i * 0.23 + 0.035;
+      const p = curve(t, offset);
+      const next = curve(t + 0.002, offset);
+      const dx = next.x - p.x, dy = next.y - p.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const tick = i % 2 === 0 ? 5 : 3;
+      const nx = -dy / length * tick, ny = dx / length * tick;
+      ctx.beginPath();
+      ctx.moveTo(px(p.x) - nx, px(p.y) - ny);
+      ctx.lineTo(px(p.x) + nx, px(p.y) + ny);
+      ctx.strokeStyle = "rgba(205,211,217,0.18)";
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+    }
+  }
+
+  [-0.98, -0.61, -0.24, 0.13, 0.50, 0.87, 1.24].forEach((offset, i) => {
+    trace(parallel, offset, i % 2 === 0);
+  });
+  [-1.12, -0.69, -0.26, 0.17, 0.60, 1.03, 1.46].forEach((offset, i) => {
+    trace(meridian, offset, i % 2 === 1);
+  });
+
+  // Quelques poussières photographiques lointaines. Elles restent
+  // monochromes et beaucoup plus petites que les vrais nœuds de données.
+  for (let i = 0; i < 135; i++) {
+    const x = random() * size, y = random() * size;
+    const r = 0.30 + Math.pow(random(), 3) * 0.85;
+    const alpha = 0.085 + Math.pow(random(), 2) * 0.17;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(218,222,225,${alpha})`;
+    ctx.fill();
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
+}
+
+const ATLAS_VERTEX = `
+  varying vec2 vAtlasUv;
+  void main() {
+    vAtlasUv = uv;
+    // Quad plein écran indépendant de l'orbite et du zoom du réseau.
+    gl_Position = vec4(position.xy, 0.9999, 1.0);
+  }
+`;
+const ATLAS_FRAGMENT = `
+  uniform sampler2D atlasMap;
+  uniform vec2 atlasScale;
+  uniform float atlasAngle;
+  varying vec2 vAtlasUv;
+  void main() {
+    vec2 p = (vAtlasUv - vec2(0.5)) * atlasScale;
+    float c = cos(atlasAngle);
+    float s = sin(atlasAngle);
+    vec2 sampleUv = mat2(c, s, -s, c) * p + vec2(0.5);
+    gl_FragColor = texture2D(atlasMap, sampleUv);
+    #include <colorspace_fragment>
+  }
+`;
+
+function createAtlasBackdrop(clock) {
+  const texture = createAtlasTexture();
+  if (!texture) return null;
+  const geometry = new PlaneGeometry(2, 2);
+  const material = new ShaderMaterial({
+    uniforms: {
+      atlasMap: { value: texture },
+      atlasScale: { value: new Vector2(0.84, 0.42) },
+      atlasAngle: { value: 0.17 },
+    },
+    vertexShader: ATLAS_VERTEX,
+    fragmentShader: ATLAS_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+    transparent: false,
+    toneMapped: false,
+  });
+  const plane = new Mesh(geometry, material);
+  plane.name = "LBV atlas celestial backdrop";
+  // Dessiné sous tous les nœuds et liens, jamais soumis au clipping du layout.
+  plane.renderOrder = -1000;
+  plane.frustumCulled = false;
+  plane.raycast = () => {};
+  const viewport = new Vector2();
+  plane.onBeforeRender = renderer => {
+    renderer.getSize(viewport);
+    const diagonal = Math.hypot(viewport.x, viewport.y) || 1;
+    // Une marge circulaire garantit qu'aucun bord de texture n'apparaît,
+    // même en plein écran ou lorsque le panneau Explorer change la largeur.
+    material.uniforms.atlasScale.value.set(
+      0.94 * viewport.x / diagonal,
+      0.94 * viewport.y / diagonal
+    );
+    const elapsed = readMotionClock(clock, performance.now());
+    material.uniforms.atlasAngle.value =
+      0.17 + (elapsed / 1000 / ATLAS_ROTATION_SECONDS) * Math.PI * 2;
+  };
+  return {
+    plane,
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+      texture.dispose();
+    },
+  };
 }
 
 function networkFrame(nodes, fov, aspect, padding=1.00) {
@@ -1432,7 +1599,25 @@ export default function Constellation() {
       createDustLayer({count:260,near:420,far:1250,seed:8323,brightness:0.19,tint:"#C6D9E4"}),
     ];
     dustLayers.forEach(layer=>scene.add(layer));
-    return ()=>dustLayers.forEach(layer=>{scene.remove(layer);layer.geometry.dispose();layer.material.dispose();});
+
+    // La carte mobile et la vue liste n'instancient pas la scène 3D.
+    // Le fond partage l'horloge de dérive existante (pause, visibilité,
+    // préférence de réduction des animations), sans toucher à la caméra.
+    let atlas = null;
+    try {
+      atlas = createAtlasBackdrop(motionClock.current);
+      if (atlas) scene.add(atlas.plane);
+    } catch (error) {
+      // En cas d'échec de texture, la carte garde son fond noir fonctionnel.
+      console.warn("Constellation : fond atlas indisponible.", error);
+    }
+    return () => {
+      dustLayers.forEach(layer=>{scene.remove(layer);layer.geometry.dispose();layer.material.dispose();});
+      if (atlas) {
+        scene.remove(atlas.plane);
+        atlas.dispose();
+      }
+    };
   }, [graphInstance]);
 
   useEffect(() => {
