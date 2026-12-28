@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { renderMail } from "../src/lib/programmationTemplates.js";
+import { renderMail, TEST_VALIDATION_LINK } from "../src/lib/programmationTemplates.js";
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -120,7 +120,7 @@ async function resend(config, to, mail, key) {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: "Bearer " + config.apiKey, "Content-Type":"application/json", "Idempotency-Key":key },
-      body: JSON.stringify({ from:config.from, to:[to], reply_to:config.replyTo, subject:mail.subject, text:mail.text }),
+      body: JSON.stringify({ from:config.from, to:[to], reply_to:config.replyTo, subject:mail.subject, text:mail.text, html:mail.html }),
       signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) {
@@ -307,7 +307,25 @@ export default async function handler(req,res) {
         if(!user.email)fail(400,"Aucune adresse sur votre compte admin.");
         const subject=clean(body.subject,255), message=clean(body.message,15000);
         if(!subject||!message)fail(400,"Rédigez le mail de test.");
-        const result=await resend(config,user.email,{subject:"[TEST] "+subject,text:"Test de mise en page — aucun destinataire réel n’a été contacté.\n\n"+message},"test:"+randomUUID());
+        // Même moteur HTML pour les aperçus, les tests et les envois réels.
+        // On n'accepte jamais du HTML fourni par le navigateur, ni un
+        // destinataire de test autre que l'adresse du compte admin.
+        const type=body.type==="ayants_droit"?"ayants_droit":"validation";
+        const program={
+          titre:clean(body.program?.titre,160),
+          mois:date(body.program?.mois),
+          date_diffusion:date(body.program?.date_diffusion),
+        };
+        const films=Array.isArray(body.films)?body.films.slice(0,100).map(f=>({
+          id:clean(f?.id,100),slug:clean(f?.slug,300),titre:clean(f?.titre,300),
+          annee:Number.isFinite(f?.annee)?f.annee:clean(f?.annee,20),genre:clean(f?.genre,100),
+        })):[];
+        const mail=renderMail({
+          type,subject,message,program,films,name:clean(body.name,160),
+          validationLink:body.type==="validation"?TEST_VALIDATION_LINK:"",
+          origin:siteOrigin(),test:true,
+        });
+        const result=await resend(config,user.email,mail,"test:"+randomUUID());
         if(result.statut!=="accepte")fail(502,result.erreur||"Envoi de test non confirmé.");
         return res.status(200).json({ok:true,email:user.email});
       }

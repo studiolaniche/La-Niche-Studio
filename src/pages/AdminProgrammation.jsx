@@ -1,16 +1,36 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
-import { MAIL_DEFAULTS, formatDateFR, renderMail } from "../lib/programmationTemplates";
+import { MAIL_DEFAULTS, formatDateFR, renderMail, TEST_VALIDATION_LINK } from "../lib/programmationTemplates";
 
 const inputClass = "w-full min-h-[44px] rounded-lg border border-white/15 bg-black px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFB800] disabled:opacity-60";
 const buttonClass = "inline-flex min-h-[44px] items-center justify-center rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40";
 const primaryClass = "inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#FFB800] px-4 py-2 text-sm font-bold text-black transition hover:bg-[#ffca45] disabled:cursor-not-allowed disabled:opacity-40";
+const rightsPrimaryClass = "inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#00C49A] px-4 py-2 text-sm font-bold text-black transition hover:bg-[#6BE3C7] disabled:cursor-not-allowed disabled:opacity-40";
 const STATUS = {
   brouillon:"Brouillon",en_validation:"En validation",validee:"Validée",annoncee:"Ayants droit informés",publiee:"Publiée",archivee:"Archivée",
 };
 const MAIL_STATUS = {en_attente:"À envoyer",accepte:"Accepté par Resend",echec:"Échec",incertain:"À vérifier"};
-const VARIABLES = "{{prenom}}, {{nom}}, {{mois}}, {{titre_programmation}}, {{date_diffusion}}, {{films}}";
+const VARIABLES = ["prenom","nom","mois","titre_programmation","date_diffusion","films"];
+const SECTIONS = [
+  {id:"selection",label:"Sélection",description:"Films et calendrier"},
+  {id:"validation",label:"Curation",description:"Demande de validation"},
+  {id:"communication",label:"Ayants droit",description:"Annonce et promotion"},
+  {id:"historique",label:"Historique",description:"Suivi des envois"},
+];
+function SectionHeading({type,title,description,detail}) {
+  const rights=type==="communication";
+  const validation=type==="validation";
+  return <div className={"rounded-2xl border px-5 py-5 sm:px-7 "+(rights?"border-[#00C49A]/35 bg-[#00C49A]/[0.07]":validation?"border-[#FFB800]/35 bg-[#FFB800]/[0.07]":"border-white/10 bg-white/[0.035]")}>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className={"text-2xl font-bold tracking-[-0.045em] sm:text-3xl "+(rights?"text-[#72E0C3]":validation?"text-[#FFB800]":"text-white")}>{title}</h2>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/65">{description}</p>
+      </div>
+      {detail&&<span className="rounded-full border border-white/15 px-3 py-1.5 text-xs font-medium text-white/70">{detail}</span>}
+    </div>
+  </div>;
+}
 
 function nextMonth() {
   const d = new Date();
@@ -49,15 +69,36 @@ function MailEditor({type,fields,onChange,disabled,preview,onTest,recipientPicke
   const rights=type==="ayants_droit";
   const subjectKey=rights?"sujet_ayants_droit":"sujet_validation";
   const messageKey=rights?"message_ayants_droit":"message_validation";
-  return <div className="space-y-4">
-    <Field label="Objet du mail"><input className={inputClass} value={fields[subjectKey]} maxLength={255} onChange={e=>onChange(subjectKey,e.target.value)} disabled={disabled}/></Field>
-    <Field label="Message"><textarea className={inputClass+" min-h-[230px] resize-y"} rows={11} value={fields[messageKey]} maxLength={15000} onChange={e=>onChange(messageKey,e.target.value)} disabled={disabled}/></Field>
-    <p className="break-words text-xs leading-relaxed text-white/45">Variables : {VARIABLES}, {rights?"{{liens_films}}":"{{lien_validation}}"}</p>
-    <div className="rounded-lg border border-white/15 bg-black/50 p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold">Aperçu du mail</h3>{recipientPicker}</div>
-      <p className="border-b border-white/10 pb-3 text-sm font-medium break-words">{preview.subject||"(sans objet)"}</p>
-      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-white/75">{preview.text||"Rédigez le message."}</p>
-      <button type="button" className={buttonClass+" mt-4"} disabled={!preview.subject||!preview.text||!onTest} onClick={()=>onTest(preview)}>M’envoyer un test</button>
+  const [textMode,setTextMode]=useState(false);
+  return <div className="space-y-5">
+    <div className="space-y-4">
+      <Field label="Objet du mail"><input className={inputClass} value={fields[subjectKey]} maxLength={255} onChange={e=>onChange(subjectKey,e.target.value)} disabled={disabled}/></Field>
+      <Field label="Message"><textarea className={inputClass+" min-h-[230px] resize-y"} rows={11} value={fields[messageKey]} maxLength={15000} onChange={e=>onChange(messageKey,e.target.value)} disabled={disabled}/></Field>
+      <details className="rounded-lg border border-white/10 p-3 text-xs text-white/55">
+        <summary className="cursor-pointer font-semibold text-white/75">Variables de personnalisation</summary>
+        <div className="mt-3 flex flex-wrap gap-2">{[...VARIABLES,rights?"liens_films":"lien_validation"].map(key=><code key={key} className="rounded bg-white/10 px-2 py-1">{"{{"+key+"}}"}</code>)}</div>
+        <p className="mt-3">Elles seront remplacées automatiquement pour chaque destinataire.</p>
+      </details>
+    </div>
+    <div className="overflow-hidden rounded-xl border border-white/15 bg-[#161616]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 p-4">
+        <h3 className="font-bold">Aperçu du mail</h3>
+        <div className="flex flex-wrap items-center gap-2">{recipientPicker}
+          <div className="flex rounded-lg border border-white/15 p-1 text-xs">
+            <button type="button" aria-pressed={!textMode} onClick={()=>setTextMode(false)} className={"rounded px-3 py-2 "+(!textMode?"bg-white text-black":"text-white/60")}>Email</button>
+            <button type="button" aria-pressed={textMode} onClick={()=>setTextMode(true)} className={"rounded px-3 py-2 "+(textMode?"bg-white text-black":"text-white/60")}>Texte</button>
+          </div>
+        </div>
+      </div>
+      <div className="border-b border-white/10 bg-black/40 px-4 py-3 text-sm">
+        <span className="mr-2 text-white/45">Objet</span><strong className="break-words">{preview.subject||"(sans objet)"}</strong>
+      </div>
+      {textMode?<div className="max-h-[640px] overflow-auto px-5 py-5 whitespace-pre-wrap break-words text-sm leading-relaxed text-white/80">{preview.text||"Rédigez le message."}</div>:
+        <iframe title={rights?"Aperçu du mail aux ayants droit":"Aperçu du mail de validation"} sandbox="" referrerPolicy="no-referrer" srcDoc={preview.html} className="block h-[640px] w-full border-0 bg-[#eae8e3]"/>}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 p-4">
+        <span className="text-xs text-white/50">Le test est envoyé uniquement à ton adresse admin.</span>
+        <button type="button" className={buttonClass} disabled={!preview.subject||!preview.text||!onTest} onClick={()=>onTest(type)}>M’envoyer un test</button>
+      </div>
     </div>
   </div>;
 }
@@ -105,7 +146,7 @@ function Contacts({kind,rows,films,onSave,onToggle,busy,selectedFilmIds=[]}) {
       <Field label="Adresse mail"><input required type="email" maxLength={320} className={inputClass} value={form.email} onChange={e=>setForm(f=>({...f,email:e.target.value}))} disabled={busy}/></Field>
       {rights&&<Field label="Fonction (facultatif)"><input maxLength={100} className={inputClass} value={form.fonction} onChange={e=>setForm(f=>({...f,fonction:e.target.value}))} disabled={busy}/></Field>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className={primaryClass} disabled={busy}>Enregistrer</button>
+        <button type="submit" className={rights?rightsPrimaryClass:primaryClass} disabled={busy}>Enregistrer</button>
         {form.id&&<button type="button" className={buttonClass} onClick={clear} disabled={busy}>Annuler</button>}
       </div>
     </form>
@@ -115,6 +156,7 @@ function Contacts({kind,rows,films,onSave,onToggle,busy,selectedFilmIds=[]}) {
 export default function AdminProgrammation() {
   const navigate=useNavigate();
   const [loading,setLoading]=useState(true);
+  const [section,setSection]=useState("selection");
   const [user,setUser]=useState(null);
   const [programmes,setProgrammes]=useState([]);
   const [catalogue,setCatalogue]=useState([]);
@@ -173,7 +215,10 @@ export default function AdminProgrammation() {
         const result=await loadBase();
         if(cancelled)return;
         const preferred=result.programmes.find(p=>p.mois===nextMonth())||result.programmes[0];
-        if(preferred)await loadDetail(preferred.id);
+        if(preferred){
+          const row=await loadDetail(preferred.id);
+          setSection(row.statut==="en_validation"?"validation":["validee","annoncee","publiee"].includes(row.statut)?"communication":"selection");
+        }
       }catch(e){if(!cancelled)setError(e.message);}
       finally{if(!cancelled)setLoading(false);}
     })();
@@ -223,7 +268,7 @@ export default function AdminProgrammation() {
   const reviewPreview=renderMail({
     type:"validation",subject:fields.sujet_validation,message:fields.message_validation,program:fields,
     films:selectedFilms,name:selectedApprovers[0]?.nom||currentApprovals[0]?.nom_destinataire||"Prénom",
-    validationLink:"[lien personnel généré lors de l’envoi]",
+    validationLink:TEST_VALIDATION_LINK,
   });
   const previewRecipient=rightsRecipients.find(r=>r.email===previewContact)||rightsRecipients[0];
   const rightsPreview=renderMail({
@@ -248,9 +293,12 @@ export default function AdminProgrammation() {
   async function chooseProgram(value) {
     if(busy||!confirmDiscard())return;
     setNotice("");setError("");setChosenApprovers([]);
-    if(!value){reset();return;}
+    if(!value){reset();setSection("selection");return;}
     setBusy("Chargement…");
-    try{await loadDetail(value);}catch(e){setError(e.message);}finally{setBusy("");}
+    try{
+      const row=await loadDetail(value);
+      setSection(row.statut==="en_validation"?"validation":["validee","annoncee","publiee"].includes(row.statut)?"communication":"selection");
+    }catch(e){setError(e.message);}finally{setBusy("");}
   }
   function moveFilm(index,direction) {
     const next=[...selection], target=index+direction;
@@ -288,16 +336,27 @@ export default function AdminProgrammation() {
   async function action(name,confirmation,label) {
     if(!program||!window.confirm(confirmation))return;
     const result=await run(label,()=>api(name,{programId:program.id}),program.id,true);
-    if(result)setNotice(name==="resume-review"||name==="send-rights"?summarize(result):"Programmation mise à jour.");
+    if(result){
+      setNotice(name==="resume-review"||name==="send-rights"?summarize(result):"Programmation mise à jour.");
+      if(name==="approve")setSection("communication");
+    }
   }
   async function saveRights() {
     if(!program||!rightsEditable)return;
     const result=await run("Enregistrement…",()=>api("save-rights",{programId:program.id,subject:fields.sujet_ayants_droit,message:fields.message_ayants_droit}),program.id);
     if(result)setNotice("Mail aux ayants droit enregistré.");
   }
-  async function testEmail(preview) {
+  async function testEmail(type) {
     if(!window.confirm("Envoyer cet aperçu uniquement à "+user.email+" ? Il ne contiendra pas de lien de vote actif."))return;
-    const result=await run("Envoi du test…",()=>api("test-email",{subject:preview.subject,message:preview.text}));
+    const rights=type==="ayants_droit";
+    const result=await run("Envoi du test…",()=>api("test-email",{
+      type,subject:fields[rights?"sujet_ayants_droit":"sujet_validation"],
+      message:fields[rights?"message_ayants_droit":"message_validation"],
+      program:{titre:fields.titre,mois:fields.mois,date_diffusion:fields.date_diffusion},
+      name:rights?(previewRecipient?.nom||"Prénom"):(selectedApprovers[0]?.nom||currentApprovals[0]?.nom_destinataire||"Prénom"),
+      films:(rights&&previewRecipient?selectedFilms.filter(f=>previewRecipient.filmIds.includes(f.id)):selectedFilms)
+        .map(({id,slug,titre,annee,genre})=>({id,slug,titre,annee,genre})),
+    }));
     if(result)setNotice("Mail de test accepté pour "+result.email+". Vérifiez votre boîte mail.");
   }
   async function saveContact(kind,form) {
@@ -359,7 +418,27 @@ export default function AdminProgrammation() {
           </div>
         </aside>
         <div className="min-w-0 space-y-6">
-          <Card title={program?formatDateFR(program.mois,true):"Nouvelle programmation"} action={<span className="rounded-full border border-white/20 px-3 py-1 text-xs font-medium text-white/80">{STATUS[status]}{!isDraft&&currentRevision?" · V"+currentRevision:""}</span>}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm text-white/50">{program?"Programmation mensuelle":"Nouveau brouillon"}</p>
+              <h2 className="mt-1 break-words text-2xl font-bold tracking-tight">{fields.titre||formatDateFR(fields.mois,true)}</h2>
+            </div>
+            <span className="rounded-full border border-white/20 px-3 py-1.5 text-xs font-medium text-white/80">{STATUS[status]}{!isDraft&&currentRevision?" · V"+currentRevision:""}</span>
+          </div>
+          <nav aria-label="Sections de programmation" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {SECTIONS.map(item=>{
+              const active=section===item.id;
+              const rights=item.id==="communication";
+              const curation=item.id==="validation";
+              return <button key={item.id} type="button" aria-current={active?"page":undefined} onClick={()=>setSection(item.id)}
+                className={"min-h-[65px] rounded-xl border px-3 py-3 text-left transition "+(active?(rights?"border-[#00C49A] bg-[#00C49A]/10":curation?"border-[#FFB800] bg-[#FFB800]/10":"border-white/65 bg-white/10"):"border-white/10 bg-white/[0.025] hover:bg-white/10")}>
+                <span className={"block text-sm font-bold "+(active&&rights?"text-[#72E0C3]":active&&curation?"text-[#FFB800]":"text-white")}>{item.label}</span>
+                <span className="mt-1 block text-[11px] leading-snug text-white/55">{item.description}</span>
+              </button>;
+            })}
+          </nav>
+          <div hidden={section!=="selection"} className={section==="selection"?"space-y-6":"hidden"}>
+          <Card title="Calendrier et présentation">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Mois"><input type="month" className={inputClass} disabled={!isDraft||!!busy} value={fields.mois.slice(0,7)} onChange={e=>{
                 const mois=e.target.value?e.target.value+"-01":"";
@@ -400,7 +479,11 @@ export default function AdminProgrammation() {
             }):selectedFilms.map((f)=><article key={f.id} className="border-t border-white/10 py-3"><h3 className="font-bold">{f.titre}</h3><p className="text-xs text-white/55">{[f.annee,f.genre].filter(Boolean).join(" · ")}</p></article>)}
           </Card>
 
-          <Card title="Les approbateurs">
+          {isDraft&&<button type="button" className={primaryClass} onClick={()=>setSection("validation")}>Préparer la validation →</button>}
+          </div>
+          <div hidden={section!=="validation"} className={section==="validation"?"space-y-6":"hidden"}>
+          <SectionHeading type="validation" title="Validation par la curation" description="Prépare la demande d’avis adressée au comité. Chaque approbateur reçoit un lien personnel vers la sélection." detail={status==="en_validation"?currentApprovals.filter(a=>a.decision==="approuvee").length+" / "+currentApprovals.length+" approuvée(s)":isDraft?"Avant diffusion":status==="archivee"?"Archivée":"Version validée"}/>
+          <Card title="Comité de programmation">
             <Contacts kind="approvers" rows={approvers} films={catalogue} onSave={saveContact} onToggle={toggleContact} busy={!!busy}/>
             {isDraft&&<div className="mt-6 border-t border-white/10 pt-5">
               <h3 className="mb-3 font-bold">Inviter pour cette sélection</h3>
@@ -414,7 +497,7 @@ export default function AdminProgrammation() {
             </div>}
           </Card>
 
-          <Card title="Mail de validation">
+          <Card title="Mail aux approbateurs">
             <MailEditor type="validation" fields={fields} onChange={changeField} disabled={!isDraft||!!busy} preview={reviewPreview} onTest={busy?null:testEmail}/>
             {isDraft&&<div className="mt-6 space-y-3 border-t border-white/10 pt-5">
               {missingPreviews.length>0&&<p className="text-sm text-[#FFB800]">Il manque un lien de visionnage pour {missingPreviews.length} film(s) non publié(s).</p>}
@@ -444,7 +527,10 @@ export default function AdminProgrammation() {
             </div>}
           </Card>
 
-          <Card title="Ayants droit">
+          </div>
+          <div hidden={section!=="communication"} className={section==="communication"?"space-y-6":"hidden"}>
+          <SectionHeading type="communication" title="Communication aux ayants droit" description="Préviens les équipes des films de la date de diffusion et donne-leur les liens à relayer. Chaque destinataire reçoit uniquement les films qui le concernent." detail={status==="validee"?"Programmation validée":status==="annoncee"||status==="publiee"?"Ayants droit informés":status==="archivee"?"Archivée":"Envoi verrouillé avant validation"}/>
+          <Card title="Contacts des films">
             <Contacts kind="rights" rows={contacts} films={catalogue} selectedFilmIds={selectedFilmIds} onSave={saveContact} onToggle={toggleContact} busy={!!busy}/>
             {missingContacts.length>0&&<p className="mt-4 rounded-lg border border-[#FFB800]/30 bg-[#FFB800]/5 p-3 text-sm text-[#FFB800]">Contact manquant : {missingContacts.map(f=>f.titre).join(", ")}.</p>}
             <p className="mt-4 text-xs leading-relaxed text-white/50">Les coordonnées restent privées. Un ayant droit associé à plusieurs films reçoit un seul mail réunissant les liens de ses films.</p>
@@ -461,15 +547,18 @@ export default function AdminProgrammation() {
               {!!rightsRecipients.length&&<p className="text-sm text-white/65">{rightsRecipients.length} destinataire(s) individuel(s).</p>}
               {status==="validee"&&<div className="flex flex-wrap gap-2">
                 {rightsEditable&&<button className={buttonClass} disabled={!!busy||!rightsDirty} onClick={saveRights}>Enregistrer le message</button>}
-                <button className={primaryClass} disabled={!!busy||rightsDirty||(!rightsMails.length&&(!rightsRecipients.length||missingContacts.length>0||!fields.sujet_ayants_droit.trim()||!fields.message_ayants_droit.trim()))||(rightsMails.length>0&&!pendingRights)}
+                <button className={rightsPrimaryClass} disabled={!!busy||rightsDirty||(!rightsMails.length&&(!rightsRecipients.length||missingContacts.length>0||!fields.sujet_ayants_droit.trim()||!fields.message_ayants_droit.trim()))||(rightsMails.length>0&&!pendingRights)}
                   onClick={()=>action("send-rights",rightsMails.length?"Reprendre uniquement les envois en attente ou en échec ?":"Envoyer le mail de communication aux "+rightsRecipients.length+" ayants droit ?\n"+rightsRecipients.map(r=>r.email).join("\n"),"Envoi aux ayants droit…")}>{rightsMails.length?"Reprendre les envois":"Envoyer aux ayants droit"}</button>
               </div>}
               {rightsDirty&&<p className="text-xs text-white/55">Enregistre le message avant de l’envoyer.</p>}
-              {status==="annoncee"&&<button className={primaryClass} disabled={!!busy} onClick={()=>action("published","Marquer la programmation comme publiée ? Assurez-vous que les films ont été publiés depuis leurs fiches.","Mise à jour…")}>Marquer comme publiée</button>}
+              {status==="annoncee"&&<button className={rightsPrimaryClass} disabled={!!busy} onClick={()=>action("published","Marquer la programmation comme publiée ? Assurez-vous que les films ont été publiés depuis leurs fiches.","Mise à jour…")}>Marquer comme publiée</button>}
               {status==="annoncee"&&<p className="text-xs text-white/55">Ce bouton ne publie pas les films : ils restent gérés par l’administration existante.</p>}
             </div>
           </Card>
 
+          </div>
+          <div hidden={section!=="historique"} className={section==="historique"?"space-y-6":"hidden"}>
+          {!emails.length&&<Card title="Historique des envois"><p className="text-sm text-white/55">Aucun envoi aux destinataires réels pour cette programmation.</p></Card>}
           {program&&emails.length>0&&<Card title="Historique des envois" action={<a href="https://resend.com/emails" target="_blank" rel="noopener noreferrer" className="text-sm text-white/55 underline">Ouvrir Resend ↗</a>}>
             {anyUncertain&&<p className="mb-4 text-sm text-[#FFB800]">Pour éviter un doublon, un envoi incertain n’est jamais renvoyé automatiquement. Vérifie le journal Resend, puis indique le résultat ici.</p>}
             <div className="overflow-x-auto">
@@ -497,6 +586,7 @@ export default function AdminProgrammation() {
               {a.commentaire&&<p className="mt-1 whitespace-pre-wrap text-xs text-white/55">{a.commentaire}</p>}
             </div>)}
           </Card>}
+          </div>
         </div>
       </div>
     </div>
