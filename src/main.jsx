@@ -1,4 +1,3 @@
-
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
@@ -23,6 +22,8 @@ import AdminEditoEdit from "./pages/AdminEditoEdit.jsx";
 import AdminEditos from "./pages/AdminEditos.jsx";
 import AdminStats from "./pages/AdminStats.jsx";
 import AdminEditoNew from "./pages/AdminEditoNew.jsx";
+import AdminProgrammation from "./pages/AdminProgrammation.jsx";
+import ValidationProgrammation from "./pages/ValidationProgrammation.jsx";
 import Catalogue from "./pages/Catalogue.jsx";
 import Confidentialite from "./pages/Confidentialite.jsx";
 import Nouveautes from "./pages/Nouveautes.jsx";
@@ -47,6 +48,8 @@ const NotFound = () => (
 );
 
 const router = createBrowserRouter([
+  // Page privée par jeton : pas de navigation globale ni de lien vers les API.
+  { path: "/validation-programmation", element: <ValidationProgrammation /> },
   {
     path: "/",
     element: <App />,
@@ -55,6 +58,7 @@ const router = createBrowserRouter([
       { path: "constellation", element: <Constellation /> },
       { path: "catalogue", element: <Catalogue /> },
       { path: "admin", element: <Admin /> },
+      { path: "admin/programmation", element: <AdminProgrammation /> },
       { path: "admin/films/new", element: <AdminFilmNew /> },
       { path: "admin/films/:id/edit", element: <AdminFilmEdit /> },
       { path: "admin/editos", element: <AdminEditos /> },
