@@ -1,3 +1,4 @@
+import NewsletterSignup from "./components/NewsletterSignup.jsx";
 import { useState } from "react";
 import { Outlet, Link, NavLink } from "react-router-dom";
 
@@ -188,6 +189,9 @@ export default function App() {
       {/* Footer */}
 
       <footer className="border-t border-white/20 bg-black">
+        <div className="mx-auto max-w-[1600px] px-5 md:px-10">
+          <NewsletterSignup />
+        </div>
         <div className="mx-auto max-w-[1600px] px-5 md:px-10">
 
           {/* Partie principale */}

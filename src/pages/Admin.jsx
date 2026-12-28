@@ -337,6 +337,8 @@ export default function Admin() {
             Programmation
           </Link>
 
+          <Link to="/admin/newsletter" className="rounded-full border border-white/25 px-5 py-3 text-sm font-semibold text-white transition hover:border-[#FFB800] hover:text-[#FFB800]">Newsletter</Link>
+
           <Link
             to="/admin/editos"
             className="rounded-full border border-white/20 px-5 py-3 text-sm transition hover:bg-white/10"
