@@ -23,6 +23,8 @@ import AdminEditos from "./pages/AdminEditos.jsx";
 import AdminStats from "./pages/AdminStats.jsx";
 import AdminEditoNew from "./pages/AdminEditoNew.jsx";
 import AdminProgrammation from "./pages/AdminProgrammation.jsx";
+import AdminNewsletter from "./pages/AdminNewsletter.jsx";
+import NewsletterConfirm from "./pages/NewsletterConfirm.jsx";
 import ValidationProgrammation from "./pages/ValidationProgrammation.jsx";
 import Catalogue from "./pages/Catalogue.jsx";
 import Confidentialite from "./pages/Confidentialite.jsx";
@@ -48,6 +50,7 @@ const NotFound = () => (
 );
 
 const router = createBrowserRouter([
+  { path: "/newsletter/confirmer", element: <NewsletterConfirm /> },
   // Page privée par jeton : pas de navigation globale ni de lien vers les API.
   { path: "/validation-programmation", element: <ValidationProgrammation /> },
   {
@@ -59,6 +62,7 @@ const router = createBrowserRouter([
       { path: "catalogue", element: <Catalogue /> },
       { path: "admin", element: <Admin /> },
       { path: "admin/programmation", element: <AdminProgrammation /> },
+      { path: "admin/newsletter", element: <AdminNewsletter /> },
       { path: "admin/films/new", element: <AdminFilmNew /> },
       { path: "admin/films/:id/edit", element: <AdminFilmEdit /> },
       { path: "admin/editos", element: <AdminEditos /> },
