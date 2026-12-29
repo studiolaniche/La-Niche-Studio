@@ -1,23 +1,261 @@
-import { useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { newsletterApi } from "../lib/newsletterApi";
 import { CONSENT_TEXT } from "../lib/newsletterTemplates";
 
-export default function NewsletterSignup(){
-  const { pathname }=useLocation();
-  const uid=useId();const [email,setEmail]=useState("");const [consent,setConsent]=useState(false);const [website,setWebsite]=useState("");const [busy,setBusy]=useState(false);const [message,setMessage]=useState("");const [error,setError]=useState(false);
-  async function submit(e){e.preventDefault();if(busy)return;setBusy(true);setError(false);setMessage("");try{const result=await newsletterApi("subscribe",{email,consent,website});setMessage(result.message);setEmail("");setConsent(false);}catch(err){setError(true);setMessage(err.message);}finally{setBusy(false);}}
-  if(import.meta.env.VITE_NEWSLETTER_SHOW_FORM!=="true"||/^\/(admin|login|mon-espace)(\/|$)/.test(pathname))return null;
-  return <section aria-labelledby={`${uid}-title`} className="border-b border-white/20 py-10 md:py-14" style={{fontFamily:'"Space Grotesk", sans-serif'}}>
-    <div className="grid items-start gap-8 md:grid-cols-[1fr_1.2fr] md:gap-16">
-      <div><h2 id={`${uid}-title`} className="text-[clamp(2rem,4vw,3.8rem)] font-bold leading-[0.94] tracking-[-0.06em] text-white">Gardez la fenêtre<br className="hidden sm:block" /> ouverte.</h2><p className="mt-4 max-w-md text-sm leading-relaxed text-white/65 md:text-base">Recevez les nouvelles programmations, les courts métrages et les actualités de La Baie Vitrée.</p></div>
-      <form onSubmit={submit} className="space-y-4">
-        <label htmlFor={`${uid}-email`} className="block text-sm font-medium text-white">Votre adresse email</label>
-        <div className="flex flex-col gap-2 sm:flex-row sm:gap-0"><input id={`${uid}-email`} type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} placeholder="vous@exemple.fr" className="min-w-0 flex-1 border border-white/30 bg-transparent px-4 py-3.5 text-white outline-none focus:border-[#FFB800]"/><button type="submit" disabled={busy||!consent} className="bg-[#FFB800] px-5 py-3.5 font-bold text-black transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">{busy?"Envoi…":"S’inscrire →"}</button></div>
-        <div className="hidden" aria-hidden="true"><label htmlFor={`${uid}-website`}>Site web</label><input id={`${uid}-website`} tabIndex={-1} autoComplete="off" value={website} onChange={e=>setWebsite(e.target.value)}/></div>
-        <label className="flex items-start gap-3 text-xs leading-relaxed text-white/75"><input type="checkbox" required checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#FFB800]"/><span>{CONSENT_TEXT} <Link to="/confidentialite#newsletter" className="underline underline-offset-2 hover:text-white">Confidentialité</Link>.</span></label>
-        {message&&<p role={error?"alert":"status"} className={`text-sm leading-relaxed ${error?"text-red-300":"text-[#FFB800]"}`}>{message}</p>}
-      </form>
-    </div>
-  </section>;
+const POPUP_DELAY = 12000;
+const DISMISS_FOR = 30 * 24 * 60 * 60 * 1000;
+const STORAGE_KEY = "lbv.newsletter.dismissedUntil";
+
+function isDismissed() {
+  try {
+    return Number(window.localStorage.getItem(STORAGE_KEY)) > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function rememberDismissal() {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, String(Date.now() + DISMISS_FOR));
+  } catch {
+    // Le lien du footer fonctionne aussi lorsque le stockage est indisponible.
+  }
+}
+
+export default function NewsletterSignup() {
+  const { pathname } = useLocation();
+  const uid = useId();
+  const enabled = import.meta.env.VITE_NEWSLETTER_SHOW_FORM === "true";
+  const excluded = /^\/(admin|login|mon-espace|constellation|newsletter)(\/|$)/.test(pathname);
+  const [openAt, setOpenAt] = useState(null);
+  const [email, setEmail] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [website, setWebsite] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [entryId, setEntryId] = useState(0);
+  const autoShown = useRef(false);
+  const manualFocus = useRef(false);
+  const triggerRef = useRef(null);
+  const closeRef = useRef(null);
+  const panelRef = useRef(null);
+  const requestInFlight = useRef(false);
+
+  const isOpen = enabled && !excluded && openAt === pathname;
+
+  const dismiss = useCallback(() => {
+    rememberDismissal();
+    setOpenAt(null);
+    autoShown.current = true;
+    if (manualFocus.current && triggerRef.current?.isConnected) {
+      triggerRef.current.focus({ preventScroll: true });
+    }
+    manualFocus.current = false;
+  }, []);
+
+  useEffect(() => {
+    // Ne jamais transporter un pop-up ouvert d'une page à une autre.
+    setOpenAt(null);
+    manualFocus.current = false;
+    // L'ouverture automatique est réservée à l'accueil.
+    if (!enabled || excluded || pathname !== "/" || autoShown.current || isDismissed()) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (autoShown.current || isDismissed() || document.visibilityState === "hidden") return;
+      autoShown.current = true;
+      setOpenAt("/");
+    }, POPUP_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [enabled, excluded, pathname]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    // Une ouverture automatique ne vole pas le focus à la navigation.
+    if (manualFocus.current) {
+      closeRef.current?.focus({ preventScroll: true });
+    }
+
+    function onKeyDown(event) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (panelRef.current?.contains(document.activeElement)) {
+        event.preventDefault();
+      }
+      dismiss();
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, dismiss, entryId]);
+
+  function openManually() {
+    autoShown.current = true;
+    manualFocus.current = true;
+    setOpenAt(pathname);
+    setEntryId((value) => value + 1);
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (requestInFlight.current || !consent) return;
+    requestInFlight.current = true;
+    setBusy(true);
+    setMessage("");
+    setError(false);
+    try {
+      const result = await newsletterApi("subscribe", { email, consent, website });
+      setMessage(result.message);
+      setEmail("");
+      setConsent(false);
+      setWebsite("");
+      setSubmitted(true);
+      rememberDismissal();
+    } catch (err) {
+      setError(true);
+      setMessage(err.message || "Une erreur est survenue. Réessayez plus tard.");
+    } finally {
+      requestInFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  if (!enabled || excluded) return null;
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-4 border-b border-white/20 py-5">
+        <p className="text-sm text-white/65">Les films et les nouvelles de La Baie Vitrée.</p>
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? `${uid}-panel` : undefined}
+          onClick={openManually}
+          className="shrink-0 text-sm font-bold text-[#FFB800] underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FFB800]"
+        >
+          Newsletter <span aria-hidden="true">↗</span>
+        </button>
+      </div>
+
+      {isOpen && createPortal(
+        <section
+          ref={panelRef}
+          id={`${uid}-panel`}
+          role="dialog"
+          aria-modal="false"
+          aria-labelledby={`${uid}-title`}
+          className="fixed inset-x-3 z-[100] max-h-[calc(100dvh-3rem)] overflow-y-auto overscroll-contain border border-white/20 bg-[#121212] p-5 text-white shadow-[0_12px_42px_rgba(0,0,0,0.65)] sm:left-auto sm:right-6 sm:w-[420px] sm:p-7"
+          style={{
+            fontFamily: '"Space Grotesk", sans-serif',
+            bottom: "max(0.75rem, env(safe-area-inset-bottom))",
+          }}
+        >
+          <div className="mb-5 flex items-center justify-between">
+            <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="#FFB800" strokeWidth="1.5" className="h-8 w-8">
+              <rect x="3" y="3" width="26" height="26" />
+              <path d="M16 3V29M3 16H29" />
+            </svg>
+            <button
+              ref={closeRef}
+              type="button"
+              aria-label="Fermer la newsletter"
+              onClick={dismiss}
+              className="grid h-11 w-11 place-items-center text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFB800]"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-6 w-6">
+                <path d="m6 6 12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </div>
+
+          <h2 id={`${uid}-title`} className="text-[clamp(2rem,4vw,2.7rem)] font-bold leading-[0.98] tracking-[-0.06em]">
+            Gardez la fenêtre ouverte.
+          </h2>
+          <p className="mt-4 text-sm leading-relaxed text-white/75">
+            Du cinéma indépendant dans votre boîte mail. Les nouveaux films,
+            nos programmations et quelques nouvelles, quand nous avons quelque
+            chose à vous raconter.
+          </p>
+
+          {submitted ? (
+            <div className="mt-6 border-t border-white/20 pt-5">
+              <p role="status" className="text-sm leading-relaxed text-[#FFB800]">{message}</p>
+              <button type="button" onClick={dismiss} className="mt-5 w-full bg-[#FFB800] px-4 py-3 font-bold text-black hover:bg-white">
+                Fermer
+              </button>
+              <button type="button" onClick={() => { setSubmitted(false); setMessage(""); }} className="mt-4 w-full text-center text-xs text-white/60 underline underline-offset-4 hover:text-white">
+                Utiliser une autre adresse
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={submit} className="mt-6 space-y-4">
+              <div>
+                <label htmlFor={`${uid}-email`} className="mb-2 block text-sm font-medium">
+                  Votre adresse email
+                </label>
+                <input
+                  id={`${uid}-email`}
+                  type="email"
+                  autoComplete="email"
+                  required
+                  maxLength={254}
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="vous@exemple.fr"
+                  className="w-full border border-white/30 bg-transparent px-4 py-3 text-base text-white outline-none focus:border-[#FFB800]"
+                />
+              </div>
+
+              <div className="hidden" aria-hidden="true">
+                <label htmlFor={`${uid}-website`}>Site web</label>
+                <input id={`${uid}-website`} tabIndex={-1} autoComplete="off" value={website} onChange={(event) => setWebsite(event.target.value)} />
+              </div>
+
+              <div className="flex items-start gap-3 text-xs leading-relaxed text-white/75">
+                <input
+                  id={`${uid}-consent`}
+                  type="checkbox"
+                  required
+                  checked={consent}
+                  onChange={(event) => setConsent(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#FFB800]"
+                />
+                <div>
+                  <label htmlFor={`${uid}-consent`}>{CONSENT_TEXT}</label>{" "}
+                  <Link to="/confidentialite#newsletter" onClick={dismiss} className="underline underline-offset-4 hover:text-white">
+                    Confidentialité
+                  </Link>.
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy || !consent}
+                className="w-full bg-[#FFB800] px-5 py-3.5 text-sm font-bold text-black transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {busy ? "Envoi…" : "S’inscrire →"}
+              </button>
+
+              {message && (
+                <p role={error ? "alert" : "status"} className="text-sm leading-relaxed text-red-300">
+                  {message}
+                </p>
+              )}
+
+              <button type="button" onClick={dismiss} className="block w-full text-center text-xs text-white/65 hover:text-white">
+                Une autre fois.
+              </button>
+            </form>
+          )}
+        </section>,
+        document.body
+      )}
+    </>
+  );
 }
