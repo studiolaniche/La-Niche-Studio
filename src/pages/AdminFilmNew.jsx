@@ -1,3 +1,4 @@
+import { optimizeImage } from "../lib/imageOptimizer.js";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
@@ -54,7 +55,8 @@ async function uploadImage({
   }
 
   const safeTitle = slugify(filmTitle) || "film";
-  const extension = getFileExtension(file);
+  const optimized = await optimizeImage(file, suffix === "hero" ? "hero" : "miniature");
+  const extension = getFileExtension(optimized);
 
   const uniquePart = `${Date.now()}-${crypto.randomUUID()}`;
   const fileName = `${safeTitle}-${suffix}-${uniquePart}.${extension}`;
@@ -62,10 +64,10 @@ async function uploadImage({
 
   const { error: uploadError } = await supabase.storage
     .from("posters")
-    .upload(filePath, file, {
-      cacheControl: "3600",
+    .upload(filePath, optimized, {
+      cacheControl: "31536000",
       upsert: false,
-      contentType: file.type || undefined,
+      contentType: optimized.type,
     });
 
   if (uploadError) {
