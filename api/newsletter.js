@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { createHash, createHmac, randomBytes } from "node:crypto";
+import { normalizeBlocks, collectFilmIds } from "../src/lib/newsletterBlocks.js";
 import { CONSENT_TEXT, CONSENT_VERSION, confirmationMail, renderNewsletter } from "../src/lib/newsletterTemplates.js";
 
 class HttpError extends Error {constructor(status,message){super(message);this.status=status;}}
@@ -76,30 +77,45 @@ async function confirm(db,req,b){
 }
 const filmFields="id,slug,titre,annee,genre,duree,realisateur_1,realisateur_2,miniature_url,vimeo_id,synopsis,is_published";
 function campaignFields(b){
-  if(!Array.isArray(b.film_ids)||b.film_ids.length>25||new Set(b.film_ids).size!==b.film_ids.length||!b.film_ids.every(uuid))fail(400,"Sélection invalide (25 films maximum).");
-  return {titre:str(b.titre,160,true),sujet:str(b.sujet,200,true),introduction:str(b.introduction??"",8000),film_ids:b.film_ids,programmation_id:b.programmation_id?id(b.programmation_id):null};
+  let blocks=null, film_ids=b.film_ids;
+  if(b.blocks!==undefined&&b.blocks!==null){
+    try{blocks=normalizeBlocks(b.blocks);film_ids=collectFilmIds(blocks);}catch(e){fail(400,e.message);}
+  }
+  if(!Array.isArray(film_ids)||film_ids.length>25||new Set(film_ids).size!==film_ids.length||!film_ids.every(uuid))fail(400,"Sélection invalide (25 films maximum).");
+  return {titre:str(b.titre,160,true),sujet:str(b.sujet,200,true),introduction:str(b.introduction??"",8000),film_ids,programmation_id:b.programmation_id?id(b.programmation_id):null,blocks};
+}
+function scheduleTime(value){
+  if(value===undefined||value===null||value==="")return null;
+  if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value))fail(400,"Date d’envoi invalide.");
+  const ms=Date.parse(value), nowMs=Date.now();
+  if(!Number.isFinite(ms)||ms<nowMs+120000||ms>nowMs+365*86400000)fail(400,"Choisissez une date entre 2 minutes et 365 jours dans le futur.");
+  return new Date(ms).toISOString();
 }
 async function getCampaign(db,cid){const row=data(await db.from("newsletter_campagnes").select("*").eq("id",id(cid)).maybeSingle());if(!row)fail(404,"Campagne introuvable.");return row;}
 async function getFilms(db,ids){if(!ids.length)return [];const found=data(await db.from("films").select(filmFields).in("id",ids));const map=new Map(found.map(f=>[f.id,f]));if(ids.some(i=>!map.has(i)))fail(409,"Un des films n'existe plus.");return ids.map(i=>map.get(i));}
-async function index(db){const [campaigns,films,programs]=await Promise.all([
-  db.from("newsletter_campagnes").select("id,titre,sujet,introduction,film_ids,programmation_id,statut,provider_id,provider_status,erreur,updated_at,created_at,sent_at").order("created_at",{ascending:false}).limit(150),
+async function index(db){const [campaigns,films,programs,templates]=await Promise.all([
+  db.from("newsletter_campagnes").select("id,titre,sujet,statut,provider_id,provider_status,erreur,updated_at,created_at,sent_at,scheduled_at").order("created_at",{ascending:false}).limit(150),
   db.from("films").select(filmFields).order("titre"),
-  db.from("programmations").select("id,titre,mois,statut").order("mois",{ascending:false})]);
-  return {campaigns:data(campaigns),films:data(films),programs:data(programs),enabled:enabled(),signups:signups()};}
+  db.from("programmations").select("id,titre,mois,statut").order("mois",{ascending:false}),
+  db.from("newsletter_modeles").select("id,nom,created_at").order("created_at",{ascending:false}).limit(100)]);
+  return {campaigns:data(campaigns),films:data(films),programs:data(programs),templates:data(templates),enabled:enabled(),signups:signups()};}
 async function save(db,user,b){const fields=campaignFields(b);await getFilms(db,fields.film_ids);
   if(!b.id)return data(await db.from("newsletter_campagnes").insert({...fields,created_by:user.id}).select("*").single());
   const r=data(await db.from("newsletter_campagnes").update({...fields,updated_at:now()}).eq("id",id(b.id)).eq("statut","brouillon").eq("updated_at",str(b.updated_at,80,true)).select("*").maybeSingle());
   if(!r)fail(409,"Le brouillon a changé ou n'est plus modifiable. Actualisez.");return r;}
 async function send(db,b){
-  if(!enabled())fail(503,"Envois réels de newsletter désactivés.");if(b.confirmation!=="ENVOYER")fail(400,"Confirmez l'envoi.");
+  if(!enabled())fail(503,"Envois réels de newsletter désactivés.");
+  const scheduledAt=scheduleTime(b.scheduled_at);
+  if(b.confirmation!==(scheduledAt?"PROGRAMMER":"ENVOYER"))fail(400,"Confirmez l'envoi.");
+
   const cfg=config();const c=await getCampaign(db,b.id);
   if(c.statut!=="brouillon"||c.updated_at!==b.updated_at)fail(409,"Campagne modifiée ou déjà soumise.");
-  const films=await getFilms(db,c.film_ids);if(films.some(f=>!f.is_published||!f.slug))fail(409,"Publiez tous les films sélectionnés avant l'envoi.");
+  const fields=campaignFields(c);const films=await getFilms(db,fields.film_ids);if(films.some(f=>!f.is_published||!f.slug))fail(409,"Publiez tous les films sélectionnés avant l'envoi.");
   const audience=await provider(cfg,`/segments/${cfg.segment}/contacts?limit=100`);
   if(!Array.isArray(audience.data))throw new ProviderError(0);
   if(!audience.has_more&&!audience.data.some(x=>x.unsubscribed===false))fail(409,"Aucun abonné actif dans le segment newsletter.");
-  const mail=renderNewsletter({campaign:c,films,origin:site()});
-  const claim=data(await db.from("newsletter_campagnes").update({statut:"en_cours",snapshot:{films,mail},updated_at:now(),erreur:null})
+  const mail=renderNewsletter({campaign:{...c,...fields},films,origin:site()});
+  const claim=data(await db.from("newsletter_campagnes").update({statut:"en_cours",snapshot:{films,mail,scheduled_at:scheduledAt},scheduled_at:scheduledAt,updated_at:now(),erreur:null})
     .eq("id",c.id).eq("statut","brouillon").eq("updated_at",c.updated_at).select("id").maybeSingle());
   if(!claim)fail(409,"Campagne déjà soumise ou modifiée.");
   let providerId=null;
@@ -108,16 +124,16 @@ async function send(db,b){
     const draft=await provider(cfg,"/broadcasts","POST",{name:`LBV ${c.id} — ${c.titre}`,segment_id:cfg.segment,from:cfg.from,...mail,send:false});
     if(!uuid(draft.id))throw new ProviderError(0);providerId=draft.id;
     data(await db.from("newsletter_campagnes").update({provider_id:providerId,provider_status:"draft",updated_at:now()}).eq("id",c.id));
-    const sent=await provider(cfg,"/broadcasts/"+providerId+"/send","POST",{});
+    const sent=await provider(cfg,"/broadcasts/"+providerId+"/send","POST",scheduledAt?{scheduled_at:scheduledAt}:{});
     if(sent.id!==providerId)throw new ProviderError(0);
-    data(await db.from("newsletter_campagnes").update({statut:"accepte",provider_status:"accepted",sent_at:now(),updated_at:now()}).eq("id",c.id));
-    return {message:"Campagne acceptée par Resend. Livraison à suivre dans Resend."};
+    data(await db.from("newsletter_campagnes").update({statut:"accepte",provider_status:scheduledAt?"scheduled":"accepted",sent_at:scheduledAt?null:now(),updated_at:now()}).eq("id",c.id));
+    return {message:scheduledAt?"Programmation acceptée par Resend. Vérifiez la date dans Historique.":"Campagne acceptée par Resend. Livraison à suivre dans Resend."};
   }catch(err){
     await db.from("newsletter_campagnes").update({statut:"incertain",...(providerId?{provider_id:providerId}:{}),erreur:"Envoi non confirmé. Vérifiez Resend avant toute reprise.",updated_at:now()}).eq("id",c.id);
     fail(503,"Envoi non confirmé. Ne recréez pas la campagne avant d'avoir vérifié Resend.");
   }
 }
-async function refresh(db,b){const cfg=config();const c=await getCampaign(db,b.id);if(c.statut==="en_cours"&&Date.now()-Date.parse(c.updated_at)<120000)fail(409,"Envoi en cours. Attendez deux minutes avant de vérifier son état.");if(!c.provider_id)fail(409,"ID Resend absent. Vérifiez le nom de campagne dans Resend.");const live=await provider(cfg,"/broadcasts/"+encodeURIComponent(c.provider_id));const canConfirm=["queued","sending","sent","scheduled"].includes(live.status);return data(await db.from("newsletter_campagnes").update({provider_status:String(live.status||"inconnu").slice(0,80),...(canConfirm?{statut:"accepte",erreur:null,sent_at:c.sent_at||live.sent_at||null}:{}),updated_at:now()}).eq("id",c.id).select("*").single());}
+async function refresh(db,b){const cfg=config();const c=await getCampaign(db,b.id);if(c.statut==="en_cours"&&Date.now()-Date.parse(c.updated_at)<120000)fail(409,"Envoi en cours. Attendez deux minutes avant de vérifier son état.");if(!c.provider_id)fail(409,"ID Resend absent. Vérifiez le nom de campagne dans Resend.");const live=await provider(cfg,"/broadcasts/"+encodeURIComponent(c.provider_id));const canConfirm=["queued","sending","sent","scheduled"].includes(live.status);return data(await db.from("newsletter_campagnes").update({provider_status:String(live.status||"inconnu").slice(0,80),...(live.scheduled_at&&Number.isFinite(Date.parse(live.scheduled_at))?{scheduled_at:new Date(live.scheduled_at).toISOString()}:{}),...(canConfirm?{statut:"accepte",erreur:null,sent_at:live.status==="sent"||live.status==="sending"?(live.sent_at||c.sent_at||null):(c.sent_at||null)}:{}),updated_at:now()}).eq("id",c.id).select("*").single());}
 export default async function handler(req,res){
   res.setHeader("Cache-Control","no-store");res.setHeader("X-Content-Type-Options","nosniff");
   const respond=(status,payload)=>res.status(status).json(payload);
@@ -133,7 +149,23 @@ export default async function handler(req,res){
       switch(b.action){
         case "index":result=await index(db);break;
         case "import_programme":{const rows=data(await db.from("programmation_films").select("film_id").eq("programmation_id",id(b.id)).order("position"));result={film_ids:rows.map(r=>r.film_id)};break;}
+        case "get_campaign":{
+          const c=await getCampaign(db,b.id);
+          const {snapshot, ...fields}=c;result=fields;break;
+        }
+        case "get_template":{
+          result=data(await db.from("newsletter_modeles").select("id,nom,composition").eq("id",id(b.id)).maybeSingle());
+          if(!result)fail(404,"Composition introuvable.");break;
+        }
         case "save":result=await save(db,user,b);break;
+        case "save_template":{
+          const nom=str(b.nom,120,true);const composition=campaignFields(b);
+          await getFilms(db,composition.film_ids);
+          result=data(await db.from("newsletter_modeles").insert({nom,composition,created_by:user.id}).select("*").single());break;
+        }
+        case "delete_template":{
+          data(await db.from("newsletter_modeles").delete().eq("id",id(b.id)));result={message:"Composition supprimée."};break;
+        }
         case "preview":case "test":{
           const fields=campaignFields(b);const films=await getFilms(db,fields.film_ids);const mail=renderNewsletter({campaign:fields,films,origin:site(),test:true});
           if(b.action==="preview"){result=mail;break;}
