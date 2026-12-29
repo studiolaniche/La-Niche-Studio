@@ -4,13 +4,22 @@ import { Link, useLocation } from "react-router-dom";
 import { newsletterApi } from "../lib/newsletterApi";
 import { CONSENT_TEXT } from "../lib/newsletterTemplates";
 
-const POPUP_DELAY = 12000;
-const DISMISS_FOR = 30 * 24 * 60 * 60 * 1000;
-const STORAGE_KEY = "lbv.newsletter.dismissedUntil";
+const POPUP_DELAY = 5000;
+const DAY = 24 * 60 * 60 * 1000;
+const DISMISS_FOR = 7 * DAY;
+const STORAGE_KEY = "lbv.newsletter.dismissedUntil.v2";
+const LEGACY_STORAGE_KEY = "lbv.newsletter.dismissedUntil";
+const CONFIRMED_KEY = "lbv.newsletter.confirmed";
 
 function isDismissed() {
   try {
-    return Number(window.localStorage.getItem(STORAGE_KEY)) > Date.now();
+    if (window.localStorage.getItem(CONFIRMED_KEY) === "true") return true;
+    const current = window.localStorage.getItem(STORAGE_KEY);
+    // Convertir aussi les fermetures de la V1 : 30 jours deviennent 7 jours.
+    const until = current !== null
+      ? Number(current)
+      : Number(window.localStorage.getItem(LEGACY_STORAGE_KEY)) - 23 * DAY;
+    return until > Date.now();
   } catch {
     return false;
   }
@@ -89,8 +98,20 @@ export default function NewsletterSignup() {
       dismiss();
     }
 
+    // Si le mail est confirmé dans un autre onglet, masquer l'invitation
+    // automatique, sans empêcher une ouverture volontaire par le footer.
+    function onStorage(event) {
+      if (event.key === CONFIRMED_KEY && event.newValue === "true" && !manualFocus.current) {
+        setOpenAt(null);
+      }
+    }
+
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("storage", onStorage);
+    };
   }, [isOpen, dismiss, entryId]);
 
   function openManually() {
