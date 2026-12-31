@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import usePublicNews from "../hooks/usePublicNews";
 
 const COLORS = [
   "#FF0054",
@@ -90,6 +91,7 @@ const REFERENCE_FONT = {
 const FLICKER_DURATION = 5000;
 
 const FALLBACK_THUMB = "/miniatures/placeholder.jpg";
+const HELLOASSO_URL = "https://www.helloasso.com/associations/la-niche-studio/formulaires/2";
 
 function shuffleArray(array) {
   const shuffled = [...array];
@@ -170,16 +172,6 @@ function getRandomHeroTheme() {
   };
 }
 
-function getFilmImage(film) {
-  return (
-    film.hero_image_url ||
-    film.miniature_url ||
-    (film.vimeo_id
-      ? `https://vumbnail.com/${film.vimeo_id}.jpg`
-      : FALLBACK_THUMB)
-  );
-}
-
 function getFilmThumbnail(film) {
   return (
     film.miniature_url ||
@@ -216,7 +208,7 @@ function getStableColor(text) {
   return `hsl(${hue}, 70%, 45%)`;
 }
 
-function MobileIntroHero({ filmCount }) {
+function MobileIntroHero() {
   const theme = useMemo(() => getRandomHeroTheme(), []);
 
   const [activeFont, setActiveFont] = useState(() =>
@@ -286,223 +278,55 @@ function MobileIntroHero({ filmCount }) {
     };
   }, []);
 
+  const smallTextColor = getRelativeLuminance(theme.backgroundColor) > 0.18 ? "#111111" : "#FFFFFF";
   return (
-    <section
-      className="
-        relative
-        flex
-        min-h-[100svh]
-        snap-start
-        flex-col
-        justify-between
-        overflow-hidden
-        px-5
-        pb-8
-        pt-6
-      "
-      style={{
-        backgroundColor: theme.backgroundColor,
-        color: theme.textColor,
-      }}
-    >
-      <div className="relative z-10 flex items-center justify-between">
-        <p
-          className="text-[10px] font-semibold uppercase tracking-[0.3em]"
-          style={{ color: theme.subtleTextColor }}
-        >
-          Une initiative de La Niche Studio
-        </p>
-
-        <p
-          className="text-[10px] uppercase tracking-[0.2em]"
-          style={{ color: theme.faintTextColor }}
-        >
-          
-        </p>
-      </div>
-
-      <div className="relative z-10 mt-auto pb-10 pt-20">
-        <p
-          className="mb-5 text-[10px] font-semibold uppercase tracking-[0.3em]"
-          style={{ color: theme.subtleTextColor }}
-        >
-          
-        </p>
-
-        <h1
-          className={`
-            title-font-flicker
-            origin-left
-            text-[4.2rem]
-            uppercase
-            min-[390px]:text-[4.85rem]
-            ${activeFont.className}
-            ${
-              flickerFinished
-                ? "title-font-flicker-finished"
-                : ""
-            }
-          `}
-          style={{
-            letterSpacing: activeFont.letterSpacing,
-            lineHeight: activeFont.lineHeight,
-            transform: activeFont.transform,
-          }}
-          aria-label="La Baie Vitrée"
-        >
-          <span className="block whitespace-nowrap" aria-hidden="true">
-            La Baie
-          </span>
-
-          <span className="block whitespace-nowrap" aria-hidden="true">
-            Vitrée
-          </span>
-        </h1>
-
-        <p
-          className="mt-8 max-w-[19rem] text-base font-light leading-relaxed"
-          style={{ color: theme.subtleTextColor }}
-        >
-          La plateforme grenobloise du court-métrage indépendant.
-        </p>
-      </div>
-
-      <div
-        className="relative z-10 flex items-end justify-between border-t pt-4"
-        style={{ borderColor: theme.borderColor }}
+    <section className="lbv-mobile-hero" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
+      <h1
+        className={`title-font-flicker lbv-mobile-title ${activeFont.className} ${flickerFinished ? "title-font-flicker-finished" : ""}`}
+        style={{ letterSpacing: activeFont.letterSpacing, lineHeight: activeFont.lineHeight, transform: activeFont.transform }}
+        aria-label="La Baie Vitrée"
       >
-        <p className="text-xs" style={{ color: theme.faintTextColor }}>
-          {filmCount} film{filmCount > 1 ? "s" : ""} à découvrir
-        </p>
-
-        <p
-          className="flex items-center gap-2 text-[10px] uppercase tracking-[0.18em]"
-          style={{ color: theme.subtleTextColor }}
-        >
-          Défiler
-          <span aria-hidden="true">↓</span>
-        </p>
-      </div>
+        <span className="block whitespace-nowrap" aria-hidden="true">La Baie</span>
+        <span className="block whitespace-nowrap" aria-hidden="true">Vitrée</span>
+      </h1>
+      <p className="text-sm font-medium" style={{ color: smallTextColor }}>La plateforme grenobloise du court métrage indépendant.</p>
+      <a href="#a-l-affiche" className="lbv-mobile-discover" style={{ color: smallTextColor }}>
+        Découvrir les films <span aria-hidden="true">↓</span>
+      </a>
     </section>
   );
 }
 
-function FilmHero({ film }) {
-  const image = getFilmImage(film);
+function MobileFilmCard({ film, large = false }) {
+  const title = film.titre || "Sans titre";
   const directors = getDirectors(film);
-
   return (
-    <article className="relative min-h-[100svh] snap-start overflow-hidden border-b border-white/10 bg-black">
-      <Link
-        to={getFilmUrl(film)}
-        className="group absolute inset-0 block"
-        aria-label={`Découvrir ${film.titre || "ce film"}`}
-      >
-        <img
-          src={image}
-          alt={film.titre || "Court-métrage"}
-          loading="lazy"
-          decoding="async"
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-active:scale-[1.01]"
-          onError={(event) => {
-            if (event.currentTarget.src.endsWith(FALLBACK_THUMB)) {
-              return;
-            }
-
-            event.currentTarget.src = FALLBACK_THUMB;
-          }}
-        />
-
-        <div className="absolute inset-0 bg-black/15" />
-
-        <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/95" />
-
-        <div className="absolute inset-0 bg-gradient-to-r from-black/30 via-transparent to-transparent" />
-
-        {film.genre && (
-          <span className="absolute left-5 top-6 z-10 rounded-full border border-white/20 bg-black/35 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-white backdrop-blur-sm">
-            {film.genre}
-          </span>
-        )}
-
-        <div className="absolute inset-x-0 bottom-0 z-10 p-5 pb-8">
-          <h2 className="max-w-[92%] text-4xl font-black leading-[0.92] tracking-tight text-white min-[390px]:text-5xl">
-            {film.titre}
-          </h2>
-
-          {(directors || film.annee) && (
-            <p className="mt-4 text-sm leading-relaxed text-white/75">
-              {directors}
-              {directors && film.annee ? " — " : ""}
-              {film.annee || ""}
-            </p>
-          )}
-
-          {film.synopsis && (
-            <p className="mt-4 line-clamp-3 max-w-md text-sm leading-relaxed text-white/60">
-              {film.synopsis}
-            </p>
-          )}
-
-          <div className="mt-6 flex items-center justify-between border-t border-white/25 pt-4">
-            <span className="text-xs font-bold uppercase tracking-[0.18em] text-white">
-              Découvrir le film
-            </span>
-
-            <span className="text-2xl font-light text-white">→</span>
-          </div>
-        </div>
-      </Link>
-    </article>
-  );
-}
-
-function MobileNavigationLink({
-  title,
-  description,
-  to,
-  last = false,
-}) {
-  return (
-    <Link
-      to={to}
-      className={`
-        group
-        grid
-        grid-cols-[1fr_auto]
-        items-start
-        gap-4
-        px-5
-        py-7
-        ${last ? "" : "border-b border-white/10"}
-      `}
-    >
-      <span>
-        <span className="block text-2xl font-black tracking-tight text-white">
-          {title}
-        </span>
-
-        <span className="mt-2 block text-xs leading-relaxed text-white/45">
-          {description}
-        </span>
-      </span>
-
-      <span className="pt-1 text-2xl font-light text-white/60 transition-transform group-active:translate-x-1">
-        →
-      </span>
+    <Link to={getFilmUrl(film)} className="lbv-mobile-film-card" aria-label={`Découvrir ${title}`}>
+      <div className="relative aspect-video overflow-hidden bg-white/10">
+        <img src={getFilmThumbnail(film)} alt="" loading="lazy" decoding="async"
+          className="h-full w-full object-cover"
+          onError={event => {
+            if (!event.currentTarget.src.endsWith(FALLBACK_THUMB)) event.currentTarget.src = FALLBACK_THUMB;
+          }} />
+        {large && <span className="lbv-mobile-play" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        </span>}
+      </div>
+      <h3 className="mt-2 break-words text-base font-bold leading-tight">{title}</h3>
+      {(directors || film.annee) && <p className="mt-1 text-xs leading-snug text-white/65">{[directors, film.annee].filter(Boolean).join(" · ")}</p>}
     </Link>
   );
 }
 
-function EditorialSection({ editos }) {
+function EditorialSection({ editos, showHeading = true }) {
   if (!editos.length) return null;
 
   return (
     <section className="border-b border-black/10 bg-white text-black">
       <div className="mx-auto max-w-6xl px-5 py-14 md:px-10">
-        <p className="mb-8 text-[10px] font-bold uppercase tracking-[0.28em] text-black/45">
+        {showHeading && <p className="mb-8 text-[10px] font-bold uppercase tracking-[0.28em] text-black/45">
           Éditos / Actualités
-        </p>
+        </p>}
         <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
           {editos.map((edito) => (
             <article key={edito.id} className="border-t border-black/20 pt-6">
@@ -540,97 +364,136 @@ function EditorialSection({ editos }) {
   );
 }
 
-function MobileHome({ films, editos }) {
-  const featuredFilms = useMemo(() => {
-    const eligibleFilms = films.filter(
-      (film) => film.featured === true
-    );
+// Navigation tactile native + commandes explicites, sans défilement automatique.
+function MobileFilmCarousel({ id, title, films, loading = false, error = false }) {
+  const rowRef = useRef(null);
+  const [edges, setEdges] = useState({ overflow: false, previous: false, next: false });
 
-    const randomizedFeatured = shuffleArray(eligibleFilms);
-
-    if (randomizedFeatured.length >= 3) {
-      return randomizedFeatured.slice(0, 3);
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) {
+      setEdges({ overflow: false, previous: false, next: false });
+      return;
     }
+    const update = () => {
+      const max = Math.max(0, row.scrollWidth - row.clientWidth);
+      const next = { overflow: max > 2, previous: row.scrollLeft > 2, next: row.scrollLeft < max - 2 };
+      setEdges(current => current.overflow === next.overflow && current.previous === next.previous && current.next === next.next ? current : next);
+    };
+    update();
+    row.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    observer?.observe(row);
+    return () => {
+      row.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      observer?.disconnect();
+    };
+  }, [films.length, loading]);
 
-    const selectedIds = new Set(
-      randomizedFeatured.map((film) => film.id)
-    );
+  function move(direction) {
+    const row = rowRef.current;
+    if (!row || row.children.length < 2) return;
+    // Un clic correspond à une carte entière, espacement compris.
+    const first = row.children[0].getBoundingClientRect();
+    const second = row.children[1].getBoundingClientRect();
+    const step = Math.abs(second.left - first.left);
+    row.scrollBy({
+      left: direction * step,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }
 
-    const fallbackFilms = shuffleArray(
-      films.filter((film) => !selectedIds.has(film.id))
-    );
+  return (
+    <section id={id} className="lbv-mobile-section" aria-labelledby={`${id}-heading`}>
+      <div className="lbv-mobile-section-heading">
+        <h2 id={`${id}-heading`}>{title}</h2>
+        <div className="lbv-carousel-actions">
+          {edges.overflow && <div className="lbv-carousel-arrows" role="group" aria-label="Défiler les films">
+            <button type="button" aria-label={`Films précédents — ${title}`} aria-controls={`${id}-row`}
+              disabled={!edges.previous} onClick={() => move(-1)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m15 5-7 7 7 7" strokeLinecap="round" strokeLinejoin="round"/></svg>
+            </button>
+            <button type="button" aria-label={`Films suivants — ${title}`} aria-controls={`${id}-row`}
+              disabled={!edges.next} onClick={() => move(1)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7" strokeLinecap="round" strokeLinejoin="round"/></svg>
+            </button>
+          </div>}
+        </div>
+      </div>
+      {loading ? <div className="mx-4 aspect-video animate-pulse bg-white/10" role="status" aria-label="Chargement des films" /> :
+        error ? <p role="alert" className="px-4 text-sm text-white/65">Nouveautés indisponibles pour le moment.</p> :
+        films.length ? <div id={`${id}-row`} ref={rowRef}
+          className="lbv-mobile-film-row"
+          aria-label={title}>
+          {films.map(film => <MobileFilmCard key={film.id} film={film} />)}
+        </div> : <p className="px-4 text-sm text-white/65">Aucun film disponible pour le moment.</p>}
+    </section>
+  );
+}
 
-    return [...randomizedFeatured, ...fallbackFilms].slice(0, 3);
-  }, [films]);
+function MobileHome() {
+  const { films, loading, error } = usePublicNews();
 
   return (
     <div className="bg-black text-white md:hidden">
-      <div className="snap-y snap-mandatory">
-        <MobileIntroHero filmCount={films.length} />
-
-        {featuredFilms.map((film) => (
-          <FilmHero key={film.id} film={film} />
-        ))}
-      </div>
-
-      <EditorialSection editos={editos} />
-
-      <section className="border-b border-white/10 px-5 py-14">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-white/45">
-          Tous les films
-        </p>
-
-        <h2 className="mt-5 max-w-[20rem] text-4xl font-black leading-[0.95] tracking-tight">
-          Continuez votre exploration.
-        </h2>
-
-        <p className="mt-5 max-w-[20rem] text-sm leading-relaxed text-white/60">
-          Parcourez les films par année, réalisateur·ice, genre ou
-          statut.
-        </p>
-
-        <Link
-          to="/catalogue"
-          className="mt-8 flex items-center justify-between border-y border-white/25 py-5 text-sm font-bold uppercase tracking-[0.16em]"
-        >
-          Voir le catalogue complet
-
-          <span className="text-2xl font-light">→</span>
-        </Link>
-      </section>
-
-      <nav aria-label="Rubriques principales" className="bg-black">
-        <MobileNavigationLink
-          number="01"
-          title="Nouveautés"
-          description="Les derniers films arrivés sur la plateforme."
-          to="/nouveautes"
-        />
-
-        <MobileNavigationLink
-          number="02"
-          title="Ma fenêtre"
-          description="Retrouvez une sélection qui vous ressemble."
-          to="/fenetre"
-        />
-
-        <MobileNavigationLink
-          number="03"
-          title="Participer"
-          description="Proposer un film ou soutenir le projet."
-          to="/participer"
-        />
-
-        <MobileNavigationLink
-          number="04"
-          title="À propos"
-          description="Découvrir La Baie Vitrée et La Niche Studio."
-          to="/a-propos"
-          last
-        />
-      </nav>
+      <MobileIntroHero />
+      <MobileFilmCarousel id="a-l-affiche" title="Nouveautés."
+        films={films} loading={loading} error={error} />
+      <Link to="/catalogue" className="mx-5 mb-4 mt-5 flex min-h-[50px] items-center justify-between border border-[#FFB800] px-4 py-3 text-sm font-bold text-[#FFB800] transition-colors hover:bg-[#FFB800] hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFB800]">
+        Voir le catalogue complet <span aria-hidden="true" className="text-xl">→</span>
+      </Link>
+      <a href={HELLOASSO_URL} target="_blank" rel="noopener noreferrer"
+        aria-label="Faire un don sur HelloAsso (nouvel onglet)"
+        className="mx-5 mb-2 mt-4 flex min-h-[48px] items-center justify-between border border-white/40 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-white hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFB800]">
+        Faire un don <span aria-hidden="true">↗</span>
+      </a>
     </div>
   );
+}
+
+// Un seul affichage est monté : pas de miniatures desktop chargées sur mobile.
+function useMobileHome() {
+  const [mobile, setMobile] = useState(() => window.matchMedia("(max-width: 767px)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+    const update = () => setMobile(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return mobile;
+}
+
+export function Actualites() {
+  const [editos, setEditos] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const result = await supabase.from("editos").select("*").eq("is_published", true)
+          .order("poids", { ascending: false }).order("created_at", { ascending: false });
+        if (result.error) throw result.error;
+        if (!cancelled) setEditos(result.data || []);
+      } catch {
+        if (!cancelled) setError(true);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    load();
+    return () => { cancelled = true; };
+  }, []);
+  return <div className="min-h-[60vh] bg-white text-black">
+    <h1 className="mx-auto max-w-6xl px-5 pt-10 text-4xl font-black tracking-tight md:px-10">Actualités.</h1>
+    {loading ? <p role="status" className="p-5">Chargement…</p> :
+      error ? <p role="alert" className="p-5">Impossible de charger les actualités pour le moment.</p> :
+      editos.length ? <EditorialSection editos={editos} showHeading={false} /> :
+      <p className="p-5">Aucune actualité pour le moment.</p>}
+  </div>;
 }
 
 function DesktopTile({ item, index, fixedColor }) {
@@ -870,7 +733,7 @@ function LoadingHome() {
   );
 }
 
-export default function Accueil() {
+function DesktopAccueil() {
   const [films, setFilms] = useState([]);
   const [editos, setEditos] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -959,8 +822,11 @@ export default function Accueil() {
 
   return (
     <main className="bg-black text-white">
-      <MobileHome films={films} editos={editos} />
       <DesktopHome films={films} editos={editos} />
     </main>
   );
+}
+export default function Accueil() {
+  const mobile = useMobileHome();
+  return mobile ? <MobileHome /> : <DesktopAccueil />;
 }

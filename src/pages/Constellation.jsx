@@ -2010,7 +2010,7 @@ export default function Constellation() {
     const detailsOpen=Boolean(selectedNode && panelOpen && !listMode);
     return (
       <section ref={screenRef} tabIndex={-1} aria-label="La Constellation"
-        className="fixed inset-0 z-[60] flex h-[100dvh] w-full flex-col overflow-hidden bg-[#08090b] text-white outline-none"
+        className="lbv-mobile-constellation fixed inset-0 z-[60] flex h-[100dvh] w-full flex-col overflow-hidden bg-[#08090b] text-white outline-none"
         style={{fontFamily:'"Space Grotesk", sans-serif',paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/15 bg-[#08090b] px-3 py-2">
           <Link to="/" aria-label="Retour à l’accueil" className="grid h-11 w-9 shrink-0 place-items-center text-xl text-white/75">←</Link>
