@@ -14,7 +14,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./App.jsx";
 
 // Pages
-import Accueil from "./pages/Accueil.jsx";
+import Accueil, { Actualites } from "./pages/Accueil.jsx";
 import Admin from "./pages/Admin.jsx";
 import AdminFilmNew from "./pages/AdminFilmNew.jsx";
 import AdminFilmEdit from "./pages/AdminFilmEdit.jsx";
@@ -59,6 +59,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Accueil /> },
       { path: "constellation", element: <Constellation /> },
+      { path: "actualites", element: <Actualites /> },
       { path: "catalogue", element: <Catalogue /> },
       { path: "admin", element: <Admin /> },
       { path: "admin/programmation", element: <AdminProgrammation /> },

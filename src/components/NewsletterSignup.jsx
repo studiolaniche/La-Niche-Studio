@@ -5,20 +5,33 @@ import { newsletterApi } from "../lib/newsletterApi";
 import { CONSENT_TEXT } from "../lib/newsletterTemplates";
 
 const POPUP_DELAY = 5000;
+const MOBILE_POPUP_DELAY = 3000;
 const DAY = 24 * 60 * 60 * 1000;
-const DISMISS_FOR = 7 * DAY;
-const STORAGE_KEY = "lbv.newsletter.dismissedUntil.v2";
+const DISMISS_FOR = 5 * DAY;
+const STORAGE_KEY = "lbv.newsletter.dismissedUntil.v3";
+const PREVIOUS_STORAGE_KEY = "lbv.newsletter.dismissedUntil.v2";
 const LEGACY_STORAGE_KEY = "lbv.newsletter.dismissedUntil";
 const CONFIRMED_KEY = "lbv.newsletter.confirmed";
 
+function hasConfirmed() {
+  try {
+    return window.localStorage.getItem(CONFIRMED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 function isDismissed() {
   try {
-    if (window.localStorage.getItem(CONFIRMED_KEY) === "true") return true;
+    if (hasConfirmed()) return true;
     const current = window.localStorage.getItem(STORAGE_KEY);
-    // Convertir aussi les fermetures de la V1 : 30 jours deviennent 7 jours.
+    const previous = window.localStorage.getItem(PREVIOUS_STORAGE_KEY);
+    // Garder le jour du dernier refus : 7 ou 30 jours deviennent 5 jours.
     const until = current !== null
       ? Number(current)
-      : Number(window.localStorage.getItem(LEGACY_STORAGE_KEY)) - 23 * DAY;
+      : previous !== null
+        ? Number(previous) - 2 * DAY
+        : Number(window.localStorage.getItem(LEGACY_STORAGE_KEY)) - 25 * DAY;
     return until > Date.now();
   } catch {
     return false;
@@ -33,12 +46,13 @@ function rememberDismissal() {
   }
 }
 
-export default function NewsletterSignup() {
+export default function NewsletterSignup({ menuOpen = false, menuRequest = 0, menuButtonRef } = {}) {
   const { pathname } = useLocation();
   const uid = useId();
   const enabled = import.meta.env.VITE_NEWSLETTER_SHOW_FORM === "true";
   const excluded = /^\/(admin|login|mon-espace|constellation|newsletter)(\/|$)/.test(pathname);
   const [openAt, setOpenAt] = useState(null);
+  const [confirmed, setConfirmed] = useState(hasConfirmed);
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
   const [website, setWebsite] = useState("");
@@ -50,37 +64,71 @@ export default function NewsletterSignup() {
   const autoShown = useRef(false);
   const manualFocus = useRef(false);
   const triggerRef = useRef(null);
+  const openerRef = useRef(null);
+  const handledMenuRequest = useRef(menuRequest);
   const closeRef = useRef(null);
   const panelRef = useRef(null);
   const requestInFlight = useRef(false);
 
   const isOpen = enabled && !excluded && openAt === pathname;
+  const showHomeCta = pathname === "/" && !confirmed;
+  useEffect(() => {
+    const update = () => setConfirmed(hasConfirmed());
+    window.addEventListener("storage", update);
+    return () => window.removeEventListener("storage", update);
+  }, []);
 
   const dismiss = useCallback(() => {
     rememberDismissal();
     setOpenAt(null);
     autoShown.current = true;
-    if (manualFocus.current && triggerRef.current?.isConnected) {
-      triggerRef.current.focus({ preventScroll: true });
+    if (manualFocus.current && openerRef.current?.isConnected) {
+      openerRef.current.focus({ preventScroll: true });
     }
     manualFocus.current = false;
   }, []);
 
   useEffect(() => {
-    // Ne jamais transporter un pop-up ouvert d'une page à une autre.
+    // Une navigation ferme l’invitation, sans enregistrer un refus.
     setOpenAt(null);
     manualFocus.current = false;
-    // L'ouverture automatique est réservée à l'accueil.
-    if (!enabled || excluded || pathname !== "/" || autoShown.current || isDismissed()) {
-      return;
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!enabled || excluded || pathname !== "/" || menuOpen || autoShown.current || isDismissed()) return;
+    let timer;
+    function schedule() {
+      window.clearTimeout(timer);
+      if (document.hidden || autoShown.current || isDismissed()) return;
+      const delay = window.matchMedia("(max-width: 767px)").matches ? MOBILE_POPUP_DELAY : POPUP_DELAY;
+      timer = window.setTimeout(() => {
+        if (document.hidden || autoShown.current || isDismissed()) return;
+        autoShown.current = true;
+        setOpenAt("/");
+      }, delay);
     }
-    const timer = window.setTimeout(() => {
-      if (autoShown.current || isDismissed() || document.visibilityState === "hidden") return;
-      autoShown.current = true;
-      setOpenAt("/");
-    }, POPUP_DELAY);
-    return () => window.clearTimeout(timer);
-  }, [enabled, excluded, pathname]);
+    schedule();
+    // Un onglet ouvert en arrière-plan relance son délai au retour.
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [enabled, excluded, pathname, menuOpen]);
+
+  const openManually = useCallback((opener) => {
+    autoShown.current = true;
+    manualFocus.current = true;
+    openerRef.current = opener;
+    setOpenAt(pathname);
+    setEntryId(value => value + 1);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (handledMenuRequest.current === menuRequest) return;
+    handledMenuRequest.current = menuRequest;
+    if (enabled && !excluded) openManually(menuButtonRef?.current);
+  }, [menuRequest, enabled, excluded, openManually, menuButtonRef]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -114,13 +162,6 @@ export default function NewsletterSignup() {
     };
   }, [isOpen, dismiss, entryId]);
 
-  function openManually() {
-    autoShown.current = true;
-    manualFocus.current = true;
-    setOpenAt(pathname);
-    setEntryId((value) => value + 1);
-  }
-
   async function submit(event) {
     event.preventDefault();
     if (requestInFlight.current || !consent) return;
@@ -149,18 +190,21 @@ export default function NewsletterSignup() {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4 border-b border-white/20 py-5">
-        <p className="text-sm text-white/65">Les films et les nouvelles de La Baie Vitrée.</p>
+      <div className={`lbv-newsletter-footer flex items-center justify-between gap-4 border-b border-white/20 py-5 ${showHomeCta ? "lbv-newsletter-cta" : ""}`}>
+        <p className="hidden text-sm text-white/65 md:block">Les films et les nouvelles de La Baie Vitrée.</p>
         <button
           ref={triggerRef}
           type="button"
           aria-haspopup="dialog"
           aria-expanded={isOpen}
           aria-controls={isOpen ? `${uid}-panel` : undefined}
-          onClick={openManually}
+          onClick={() => openManually(triggerRef.current)}
           className="shrink-0 text-sm font-bold text-[#FFB800] underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FFB800]"
         >
-          Newsletter <span aria-hidden="true">↗</span>
+          {showHomeCta ? <>
+            <span className="lbv-newsletter-cta-label md:hidden">S’inscrire à la newsletter <span aria-hidden="true">→</span></span>
+            <span className="hidden md:inline">Newsletter <span aria-hidden="true">↗</span></span>
+          </> : <>Newsletter <span aria-hidden="true">↗</span></>}
         </button>
       </div>
 
@@ -171,13 +215,13 @@ export default function NewsletterSignup() {
           role="dialog"
           aria-modal="false"
           aria-labelledby={`${uid}-title`}
-          className="fixed inset-x-3 z-[100] max-h-[calc(100dvh-3rem)] overflow-y-auto overscroll-contain border border-white/20 bg-[#121212] p-5 text-white shadow-[0_12px_42px_rgba(0,0,0,0.65)] sm:left-auto sm:right-6 sm:w-[420px] sm:p-7"
+          className="lbv-newsletter-panel fixed inset-x-3 z-[100] max-h-[calc(100dvh-3rem)] overflow-y-auto overscroll-contain border border-white/20 bg-[#121212] p-5 text-white shadow-[0_12px_42px_rgba(0,0,0,0.65)] sm:left-auto sm:right-6 sm:w-[420px] sm:p-7"
           style={{
             fontFamily: '"Space Grotesk", sans-serif',
             bottom: "max(0.75rem, env(safe-area-inset-bottom))",
           }}
         >
-          <div className="mb-5 flex items-center justify-between">
+          <div className="lbv-newsletter-top mb-5 flex items-center justify-between">
             <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="#FFB800" strokeWidth="1.5" className="h-8 w-8">
               <rect x="3" y="3" width="26" height="26" />
               <path d="M16 3V29M3 16H29" />
@@ -195,13 +239,14 @@ export default function NewsletterSignup() {
             </button>
           </div>
 
-          <h2 id={`${uid}-title`} className="text-[clamp(2rem,4vw,2.7rem)] font-bold leading-[0.98] tracking-[-0.06em]">
+          <h2 id={`${uid}-title`} className="lbv-newsletter-title text-[clamp(2rem,4vw,2.7rem)] font-bold leading-[0.98] tracking-[-0.06em]">
             Gardez la fenêtre ouverte.
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-white/75">
-            Du cinéma indépendant dans votre boîte mail. Les nouveaux films,
+            <span className="md:hidden">Les nouveaux films et les actualités de La Baie Vitrée, par email.</span>
+            <span className="hidden md:inline">Du cinéma indépendant dans votre boîte mail. Les nouveaux films,
             nos programmations et quelques nouvelles, quand nous avons quelque
-            chose à vous raconter.
+            chose à vous raconter.</span>
           </p>
 
           {submitted ? (
@@ -215,7 +260,7 @@ export default function NewsletterSignup() {
               </button>
             </div>
           ) : (
-            <form onSubmit={submit} className="mt-6 space-y-4">
+            <form onSubmit={submit} className="lbv-newsletter-form mt-6 space-y-4">
               <div>
                 <label htmlFor={`${uid}-email`} className="mb-2 block text-sm font-medium">
                   Votre adresse email
@@ -269,7 +314,7 @@ export default function NewsletterSignup() {
                 </p>
               )}
 
-              <button type="button" onClick={dismiss} className="block w-full text-center text-xs text-white/65 hover:text-white">
+              <button type="button" onClick={dismiss} className="lbv-newsletter-dismiss block w-full text-center text-xs text-white/65 hover:text-white">
                 Une autre fois.
               </button>
             </form>
